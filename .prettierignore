@@ -1,0 +1,7 @@
+dist/
+coverage/
+materials/
+package-lock.json
+
+# 文書は手で整形する(日本語の表は Prettier の列揃えが読みづらくなる)
+*.md
