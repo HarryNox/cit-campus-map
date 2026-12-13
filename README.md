@@ -3,8 +3,9 @@
 千葉工業大学 新習志野キャンパスの建物・教室の場所と行き方を、ブラウザだけで調べられるようにする Web サイトです。
 個人が開発する非公式のサイトで、大学が運営するものではありません。
 
-現在は基盤の構築のみが終わった段階(P0)で、画面には「準備中」と表示されます。
-機能とフェーズの詳細は [docs/PLAN.md](docs/PLAN.md) を参照してください。
+現在は地図表示(P1)まで実装しています。キャンパス全体図、建物ごとのフロア図、部屋番号・室名での検索ができます。
+フロア図と部屋のデータがあるのは、試験用の 5号館と 8号館だけです。
+機能とフェーズの詳細は [docs/PLAN.md](docs/PLAN.md) を、地図データの形式と作り方は [docs/DATA.md](docs/DATA.md) を参照してください。
 
 ## 開発
 
@@ -24,16 +25,21 @@ npm run dev
 | `npm run format`  | Prettier で整形する                        |
 | `npm run check`   | `svelte-check` と `tsc` で型チェックする   |
 | `npm test`        | Vitest でテストする                        |
+| `npm run validate` | 地図データ(`data/`)を検証する             |
 
-`main` への push と Pull Request では、GitHub Actions が lint・check・test・build を実行します。
+`main` への push と Pull Request では、GitHub Actions が lint・check・test・データ検証・build を実行します。
+
+データ作成ツール(開発者用)は、`npm run dev` のあと `http://localhost:5173/editor.html` で開きます。本番のサイトには含まれません。
 
 ## ディレクトリ
 
 | パス         | 内容                                             |
 | ------------ | ------------------------------------------------ |
 | `src/`       | アプリのソースコード                             |
-| `data/`      | 地図データ(JSON)。P1 以降で追加する              |
-| `docs/`      | 計画書とデプロイ手順                             |
+| `data/`      | 地図データ(JSON)。形式は docs/DATA.md            |
+| `public/`    | 公開する静的ファイル(加工したフロア図の画像など) |
+| `scripts/`   | データの検証・生成スクリプト                     |
+| `docs/`      | 計画書、データの作り方、デプロイ手順             |
 | `materials/` | 大学の公式資料の原本を置く場所。Git の管理対象外 |
 
 ## 公式資料の扱い
