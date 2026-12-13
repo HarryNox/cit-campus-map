@@ -94,10 +94,13 @@
     return node.name ?? '';
   }
 
-  function roomPoint(roomId: string, building: string, floor: string): Point | undefined {
-    const room = findFloor(building, floor)?.rooms.find((r) => r.id === roomId);
+  /** 扉から部屋の外へ向かう向き(長さ 1)。部屋の代表点から扉への向き */
+  function awayFromRoom(door: GraphNode, building: string, floor: string): Point | undefined {
+    const room = findFloor(building, floor)?.rooms.find((r) => r.id === door.room);
     if (!room) return undefined;
-    return room.point ?? representativePoint(room.polygon);
+    const [cx, cy] = room.point ?? representativePoint(room.polygon);
+    const length = Math.hypot(door.x - cx, door.y - cy);
+    return length > 0 ? [(door.x - cx) / length, (door.y - cy) / length] : undefined;
   }
 
   function expand(rect: Rect, margin: number): Rect {
@@ -127,7 +130,6 @@
         kind: 'outdoor' as const,
         points,
         marks,
-        leads: [] as [Point, Point][],
         start: { at: points[0], label: nodeLabel(first), kind: isFirst ? 'from' : 'via' } as const,
         end: {
           at: points[points.length - 1],
@@ -139,46 +141,38 @@
     }
     const floor = findFloor(leg.building, leg.floor);
     const points = leg.nodes.map((n) => [n.x, n.y] as Point);
-    const leads: [Point, Point][] = [];
     const marks: Partial<Record<string, 'from' | 'to'>> = {};
-    let startAt = points[0];
-    let endAt = points[points.length - 1];
+    // 出発・到着の部屋は部屋ごと色を付け、印は扉に置いて文字を部屋の外へ向ける(部屋番号に重ねない)
+    let startDirection: Point | undefined;
+    let endDirection: Point | undefined;
     if (isFirst && first.kind === 'door' && first.room) {
       marks[first.room] = 'from';
-      const p = roomPoint(first.room, leg.building, leg.floor);
-      if (p) {
-        leads.push([p, points[0]]);
-        startAt = p;
-      }
+      startDirection = awayFromRoom(first, leg.building, leg.floor);
     }
     if (isLast && last.kind === 'door' && last.room) {
       marks[last.room] = 'to';
-      const p = roomPoint(last.room, leg.building, leg.floor);
-      if (p) {
-        leads.push([points[points.length - 1], p]);
-        endAt = p;
-      }
+      endDirection = awayFromRoom(last, leg.building, leg.floor);
     }
     const unit = floor ? Math.max(floor.width, floor.height) / 100 : 10;
-    const all = [...points, startAt, endAt];
     return {
       kind: 'floor' as const,
       floor,
       unit,
       points,
       marks,
-      leads,
       start: {
-        at: startAt,
+        at: points[0],
         label: isFirst ? '出発' : nodeLabel(first),
         kind: isFirst ? 'from' : 'via',
+        direction: startDirection,
       } as const,
       end: {
-        at: endAt,
+        at: points[points.length - 1],
         label: isLast ? '到着' : nodeLabel(last),
         kind: isLast ? 'to' : 'via',
+        direction: endDirection,
       } as const,
-      focus: { rect: expand(boundingBox(all), unit * 4), seq: focusSeq } satisfies FocusRequest,
+      focus: { rect: expand(boundingBox(points), unit * 4), seq: focusSeq } satisfies FocusRequest,
     };
   });
 
@@ -367,13 +361,7 @@
           legendOpen={false}
         >
           {#snippet overlay()}
-            <RouteOverlay
-              points={view.points}
-              unit={view.unit}
-              start={view.start}
-              end={view.end}
-              leads={view.leads}
-            />
+            <RouteOverlay points={view.points} unit={view.unit} start={view.start} end={view.end} />
           {/snippet}
         </FloorMap>
       {/if}
