@@ -123,7 +123,7 @@
 
   {#if detail}
     <p class="note">
-      図: {caption}を加工 ・ 最終確認日 {detail.lastVerified}
+      図: {caption}をもとに作図 ・ 最終確認日 {detail.lastVerified}
     </p>
   {/if}
 </section>

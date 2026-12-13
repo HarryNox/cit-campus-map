@@ -210,7 +210,7 @@ const campus: Campus = {
       id: 'cit-floor-plans',
       title: '新習志野校舎の案内図',
       publisher: '千葉工業大学',
-      note: '2025年3月作成と推定。フロア図を加工して掲載',
+      note: '2025年3月作成と推定。フロア図はこの資料をもとに作図(画像は掲載していない)',
     },
   ],
   map: {

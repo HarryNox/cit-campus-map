@@ -57,7 +57,7 @@ export function describeEndpoint(
   };
 }
 
-/** 地図に描く区間。floor は背景画像の座標、outdoor は全体図の座標で描く */
+/** 地図に描く区間。floor は階の図の座標、outdoor は全体図の座標で描く */
 export type Leg =
   | { kind: 'floor'; building: string; floor: string; nodes: GraphNode[]; distance: number }
   | { kind: 'outdoor'; nodes: GraphNode[]; distance: number };

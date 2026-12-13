@@ -1,12 +1,11 @@
 // data/ の地図データを検証する。エラーがあれば終了コード 1 で終わる。
-// 使い方: node scripts/validate-data.ts [データのディレクトリ] [public のディレクトリ]
+// 使い方: node scripts/validate-data.ts [データのディレクトリ]
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BuildingDetail, Campus, RouteGraphData } from '../src/lib/types.ts';
 import { validateData, type Issue } from '../src/lib/validate.ts';
 
 const dataDir = process.argv[2] ?? 'data';
-const publicDir = process.argv[3] ?? 'public';
 
 function readJson<T>(path: string): T {
   try {
@@ -34,7 +33,6 @@ const issues: Issue[] = validateData({
   campus,
   buildings,
   graph,
-  imageExists: (src) => !src.includes('..') && existsSync(join(publicDir, src)),
 });
 
 for (const issue of issues) {
@@ -47,10 +45,14 @@ const rooms = Object.values(buildings).reduce(
   (n, b) => n + b.floors.reduce((m, f) => m + f.rooms.length, 0),
   0,
 );
+const shapes = Object.values(buildings).reduce(
+  (n, b) => n + b.floors.reduce((m, f) => m + (f.shapes?.length ?? 0), 0),
+  0,
+);
 const graphSummary = graph
   ? `、経路網のノード ${graph.nodes.length} 件・エッジ ${graph.edges.length} 件(推定で置いたノード ${graph.nodes.filter((n) => n.estimated).length} 件)`
   : '、経路網なし';
 console.log(
-  `建物 ${campus.buildings.length} 件、フロア図のある建物 ${Object.keys(buildings).length} 件、部屋 ${rooms} 件${graphSummary}を検証しました(エラー ${errors} 件、警告 ${warnings} 件)`,
+  `建物 ${campus.buildings.length} 件、フロア図のある建物 ${Object.keys(buildings).length} 件、部屋 ${rooms} 件、図形 ${shapes} 件${graphSummary}を検証しました(エラー ${errors} 件、警告 ${warnings} 件)`,
 );
 if (errors > 0) process.exit(1);

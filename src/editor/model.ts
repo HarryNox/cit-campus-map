@@ -3,18 +3,20 @@ import { distanceToPolygon, pointInPolygon } from '../lib/geometry.ts';
 import type {
   BuildingDetail,
   Floor,
-  FloorImage,
+  FloorShape,
+  FloorShapeKind,
   GraphEdge,
   GraphEdgeKind,
   GraphNode,
   GraphNodeKind,
   Point,
   Room,
+  RoomKind,
   RouteGraphData,
 } from '../lib/types.ts';
 
-/** 配置する対象。部屋の多角形、経路網のノード、経路網のエッジ */
-export type EditorTool = 'room' | 'node' | 'edge';
+/** 配置する対象。部屋の多角形、図形(外形・廊下・階段など)、経路網のノード、経路網のエッジ */
+export type EditorTool = 'room' | 'shape' | 'node' | 'edge';
 
 /** 部屋の属性の入力欄 */
 export interface RoomFields {
@@ -22,6 +24,28 @@ export interface RoomFields {
   name: string;
   /** 読点・カンマ区切り */
   aliases: string;
+  kind: RoomKind;
+  /** 図に出す短い名前。改行は "\n" と書く */
+  mapLabel: string;
+}
+
+/** 図形の属性の入力欄 */
+export interface ShapeFields {
+  kind: FloorShapeKind;
+  /** 空なら種類ごとの既定の文字。改行は "\n" と書く */
+  label: string;
+  /** 文字を出さない(label を "" にする) */
+  noLabel: boolean;
+}
+
+/** 入力欄の "\n" を改行に */
+function unescapeNewlines(text: string): string {
+  return text.replace(/\\n/g, '\n');
+}
+
+/** 改行を入力欄の "\n" に */
+function escapeNewlines(text: string): string {
+  return text.replace(/\n/g, '\\n');
 }
 
 /** 頂点を画素単位にそろえる */
@@ -80,11 +104,14 @@ export function buildRoom(
   if (!number && !name) return '部屋番号か室名のどちらかを入力してください';
   if (polygon.length < 3) return '頂点を 3 つ以上置いてください';
   const aliases = parseAliases(fields.aliases);
+  const mapLabel = unescapeNewlines(fields.mapLabel.trim());
   return {
     id,
     ...(number ? { number } : {}),
     ...(name ? { name } : {}),
     ...(aliases.length > 0 ? { aliases } : {}),
+    ...(fields.kind !== 'room' ? { kind: fields.kind } : {}),
+    ...(mapLabel ? { mapLabel } : {}),
     polygon: polygon.map(snapPoint),
   };
 }
@@ -94,7 +121,47 @@ export function roomFields(room: Room): RoomFields {
     number: room.number ?? '',
     name: room.name ?? '',
     aliases: (room.aliases ?? []).join(', '),
+    kind: room.kind ?? 'room',
+    mapLabel: escapeNewlines(room.mapLabel ?? ''),
   };
+}
+
+/** 入力欄と多角形から図形を作る。頂点が足りなければエラーの文言を返す */
+export function buildShape(fields: ShapeFields, polygon: readonly Point[]): FloorShape | string {
+  if (polygon.length < 3) return '頂点を 3 つ以上置いてください';
+  const label = unescapeNewlines(fields.label.trim());
+  return {
+    kind: fields.kind,
+    polygon: polygon.map(snapPoint),
+    ...(fields.noLabel ? { label: '' } : label ? { label } : {}),
+  };
+}
+
+export function shapeFields(shape: FloorShape): ShapeFields {
+  return {
+    kind: shape.kind,
+    label: escapeNewlines(shape.label ?? ''),
+    noLabel: shape.label === '',
+  };
+}
+
+/**
+ * 図形を足す(index なし)か、index の図形を置き換える。
+ * 図形は並び順に下から描くので、新しい外形は先頭に、ほかは末尾に足す
+ */
+export function upsertShape(
+  shapes: readonly FloorShape[],
+  shape: FloorShape,
+  index?: number,
+): FloorShape[] {
+  if (index !== undefined && index >= 0 && index < shapes.length) {
+    return shapes.map((s, i) => (i === index ? shape : s));
+  }
+  return shape.kind === 'outline' ? [shape, ...shapes] : [...shapes, shape];
+}
+
+export function removeShape(shapes: readonly FloorShape[], index: number): FloorShape[] {
+  return shapes.filter((_, i) => i !== index);
 }
 
 /** 部屋を足す、または同じ ID の部屋を置き換える */
@@ -132,8 +199,9 @@ export function emptyBuildingDetail(buildingId: string, today: string): Building
   };
 }
 
-export function emptyFloor(floorId: string, image: FloorImage): Floor {
-  return { id: floorId, image, rooms: [] };
+/** 図のない階に、大きさ(下敷き画像の画素数など)を決めて空の図を作る */
+export function emptyFloor(floorId: string, size: { width: number; height: number }): Floor {
+  return { id: floorId, width: size.width, height: size.height, shapes: [], rooms: [] };
 }
 
 // ---------- 経路網 ----------

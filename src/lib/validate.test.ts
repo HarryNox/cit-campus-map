@@ -3,14 +3,11 @@ import { makeCampus, makeDetails, makeRoutingFixture, square } from './fixtures.
 import type { BuildingDetail, Campus } from './types.ts';
 import { polygonProblems, validateData } from './validate.ts';
 
-function run(
-  edit: (campus: Campus, buildings: Record<string, BuildingDetail>) => void = () => {},
-  imageExists: (src: string) => boolean = () => true,
-) {
+function run(edit: (campus: Campus, buildings: Record<string, BuildingDetail>) => void = () => {}) {
   const campus = makeCampus();
   const buildings = Object.fromEntries(makeDetails().map((d) => [d.building, d]));
   edit(campus, buildings);
-  const issues = validateData({ campus, buildings, imageExists });
+  const issues = validateData({ campus, buildings });
   return {
     errors: issues.filter((i) => i.level === 'error').map((i) => i.message),
     warnings: issues.filter((i) => i.level === 'warning').map((i) => i.message),
@@ -67,7 +64,7 @@ describe('validateData', () => {
     expect(errors.some((e) => e.includes('3 個以上必要'))).toBe(true);
     expect(errors).toContain('面積が 0 です');
     expect(errors).toContain('辺が交差しています');
-    expect(errors).toContain('背景画像の範囲からはみ出しています');
+    expect(errors).toContain('図の範囲(width・height)からはみ出しています');
   });
 
   it('頂点が数値でない', () => {
@@ -81,22 +78,14 @@ describe('validateData', () => {
     expect(polygonProblems('x')).toEqual(['多角形が配列ではありません']);
   });
 
-  it('参照切れ: 建物・階・画像・出典', () => {
-    const { errors } = run(
-      (c, b) => {
-        b['8'].floors.push({
-          id: '9',
-          image: { src: 'floors/none.webp', width: 10, height: 10 },
-          rooms: [],
-        });
-        b['8'].sources.push('unknown');
-        b['99'] = { ...b['8'], building: '99' };
-        c.map.sources.push('missing');
-      },
-      (src) => src !== 'floors/none.webp',
-    );
+  it('参照切れ: 建物・階・出典', () => {
+    const { errors } = run((c, b) => {
+      b['8'].floors.push({ id: '9', width: 10, height: 10, rooms: [] });
+      b['8'].sources.push('unknown');
+      b['99'] = { ...b['8'], building: '99' };
+      c.map.sources.push('missing');
+    });
     expect(errors).toContain('階 "9" が campus.json の 8号館 の階構成にありません');
-    expect(errors).toContain('背景画像 "floors/none.webp" が public/ にありません');
     expect(errors).toContain('出典 "unknown" が campus.json の sources にありません');
     expect(errors).toContain('建物 "99" が campus.json にありません');
     expect(errors).toContain('出典 "missing" が sources にありません');
@@ -127,6 +116,58 @@ describe('validateData', () => {
   });
 });
 
+describe('validateData(図形)', () => {
+  it('図形の不正: 頂点不足・面積 0・範囲外・使えない種類', () => {
+    const { errors } = run((_, b) => {
+      const shapes = b['5'].floors[0].shapes!;
+      shapes.push({
+        kind: 'corridor',
+        polygon: [
+          [0, 0],
+          [10, 0],
+        ],
+      });
+      shapes.push({
+        kind: 'void',
+        polygon: [
+          [0, 0],
+          [10, 10],
+          [20, 20],
+        ],
+      });
+      shapes.push({ kind: 'other', polygon: square(95, 50) });
+      shapes.push({ kind: 'room' as never, polygon: square(30, 30) });
+    });
+    expect(errors.some((e) => e.includes('3 個以上必要'))).toBe(true);
+    expect(errors).toContain('面積が 0 です');
+    expect(errors).toContain('図の範囲(width・height)からはみ出しています');
+    expect(errors).toContain('kind "room" は使えません');
+  });
+
+  it('外形(outline)のない階はエラー、図形のない階は警告', () => {
+    const { errors, warnings } = run((_, b) => {
+      b['5'].floors[0].shapes = b['5'].floors[0].shapes!.filter((s) => s.kind !== 'outline');
+      delete b['8'].floors[0].shapes;
+    });
+    expect(errors).toContain('建物の外形(kind "outline")の図形がありません');
+    expect(warnings).toContain('図形(shapes)がありません。部屋だけを描きます');
+  });
+
+  it('図の大きさの不正、部屋の種類の不正、kind のないトイレ', () => {
+    const { errors, warnings } = run((_, b) => {
+      b['8'].floors[0].width = 0;
+      const wc = b['5'].floors[0].rooms[2];
+      delete wc.kind;
+      b['5'].floors[0].rooms[0].kind = 'hall' as never;
+    });
+    expect(errors).toContain('図の大きさ(width・height)が正の数ではありません');
+    expect(errors).toContain('kind "hall" は使えません(room・toilet・common)');
+    expect(warnings).toContain(
+      'トイレの部屋は kind を "toilet" にしてください(図で WC の色になります)',
+    );
+  });
+});
+
 describe('validateData(経路網)', () => {
   function runGraph(edit: (fixture: ReturnType<typeof makeRoutingFixture>) => void = () => {}) {
     const fixture = makeRoutingFixture();
@@ -134,7 +175,6 @@ describe('validateData(経路網)', () => {
     const issues = validateData({
       campus: fixture.campus,
       buildings: Object.fromEntries(fixture.details.map((d) => [d.building, d])),
-      imageExists: () => true,
       graph: fixture.graph,
     });
     return {
@@ -214,6 +254,29 @@ describe('validateData(経路網)', () => {
     expect(errors.some((e) => e.includes('walk は同じ建物・同じ階のノードどうしを結びます'))).toBe(
       true,
     );
+  });
+
+  it('階段・エレベーターのノードの位置に、その種類の図形がない', () => {
+    const { errors } = runGraph(({ details }) => {
+      // 5号館 3階の階段の図形を消し、1階のエレベーターの図形をノードから遠ざける
+      const floor3 = details[0].floors.find((f) => f.id === '3')!;
+      floor3.shapes = floor3.shapes!.filter((s) => s.kind !== 'stairs');
+      const floor1 = details[0].floors.find((f) => f.id === '1')!;
+      floor1.shapes!.find((s) => s.kind === 'elevator')!.polygon = square(0, 60);
+    });
+    expect(errors).toContain(
+      'graph.json nodes[8](5-3-s): 階段の図形(shapes の kind "stairs")がこのノードの位置にありません',
+    );
+    expect(errors).toContain(
+      'graph.json nodes[15](5-1-ev): エレベーターの図形(shapes の kind "elevator")がこのノードの位置にありません',
+    );
+  });
+
+  it('図形のない階では、階段の図形の有無を調べない', () => {
+    const { errors } = runGraph(({ details }) => {
+      for (const floor of details[0].floors) delete floor.shapes;
+    });
+    expect(errors).toEqual([]);
   });
 
   it('縮尺のない階・入口の全体図の位置がない', () => {

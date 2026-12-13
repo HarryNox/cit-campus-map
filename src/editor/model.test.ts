@@ -21,7 +21,14 @@ import {
   roomFields,
   upsertRoom,
   withFloor,
+  buildShape,
+  emptyFloor,
+  removeShape,
+  shapeFields,
+  upsertShape,
 } from './model.ts';
+
+const F = { kind: 'room', mapLabel: '' } as const;
 
 describe('editor model', () => {
   it('頂点を整数にそろえ、同じ位置の連続は足さない', () => {
@@ -50,14 +57,18 @@ describe('editor model', () => {
   });
 
   it('入力から部屋を作る。番号と室名がどちらもなければエラー', () => {
-    const room = buildRoom({ number: '', name: ' 準備室 ', aliases: 'a, b' }, square(0, 0), 'x');
+    const room = buildRoom(
+      { ...F, number: '', name: ' 準備室 ', aliases: 'a, b' },
+      square(0, 0),
+      'x',
+    );
     expect(room).toEqual({ id: 'x', name: '準備室', aliases: ['a', 'b'], polygon: square(0, 0) });
-    expect(buildRoom({ number: '', name: '', aliases: '' }, square(0, 0), 'x')).toBeTypeOf(
+    expect(buildRoom({ ...F, number: '', name: '', aliases: '' }, square(0, 0), 'x')).toBeTypeOf(
       'string',
     );
-    expect(buildRoom({ number: '1', name: '', aliases: '' }, square(0, 0).slice(0, 2), 'x')).toBe(
-      '頂点を 3 つ以上置いてください',
-    );
+    expect(
+      buildRoom({ ...F, number: '1', name: '', aliases: '' }, square(0, 0).slice(0, 2), 'x'),
+    ).toBe('頂点を 3 つ以上置いてください');
   });
 
   it('入力欄に戻せる', () => {
@@ -65,6 +76,55 @@ describe('editor model', () => {
       number: '',
       name: '室',
       aliases: 'x, y',
+      kind: 'room',
+      mapLabel: '',
+    });
+  });
+
+  it('部屋の種類と図の文字(\\n は改行)', () => {
+    const room = buildRoom(
+      { number: '', name: 'トイレ（女）', aliases: '', kind: 'toilet', mapLabel: 'WC\\n(女)' },
+      square(0, 0),
+      'wc',
+    );
+    expect(room).toMatchObject({ kind: 'toilet', mapLabel: 'WC\n(女)' });
+    expect(roomFields(room as Room)).toMatchObject({ kind: 'toilet', mapLabel: 'WC\\n(女)' });
+  });
+
+  it('図形を作る・入力欄に戻す。文字なしは label を空にする', () => {
+    const stairs = buildShape({ kind: 'stairs', label: ' 東階段 ', noLabel: false }, square(0, 0));
+    expect(stairs).toEqual({ kind: 'stairs', polygon: square(0, 0), label: '東階段' });
+    expect(buildShape({ kind: 'void', label: '', noLabel: false }, square(0, 0))).toEqual({
+      kind: 'void',
+      polygon: square(0, 0),
+    });
+    const hidden = buildShape({ kind: 'other', label: 'x', noLabel: true }, square(0, 0));
+    expect(hidden).toEqual({ kind: 'other', polygon: square(0, 0), label: '' });
+    expect(shapeFields(hidden as never)).toEqual({ kind: 'other', label: '', noLabel: true });
+    expect(buildShape({ kind: 'other', label: '', noLabel: false }, square(0, 0).slice(0, 2))).toBe(
+      '頂点を 3 つ以上置いてください',
+    );
+  });
+
+  it('図形の追加(外形は先頭)・置き換え・削除', () => {
+    const corridor = { kind: 'corridor' as const, polygon: square(0, 0) };
+    const outline = { kind: 'outline' as const, polygon: square(0, 0, 50) };
+    const stairs = { kind: 'stairs' as const, polygon: square(5, 5) };
+    let shapes = upsertShape([], corridor);
+    shapes = upsertShape(shapes, outline);
+    shapes = upsertShape(shapes, stairs);
+    expect(shapes).toEqual([outline, corridor, stairs]);
+    expect(upsertShape(shapes, { ...stairs, label: '西階段' }, 2)[2].label).toBe('西階段');
+    expect(removeShape(shapes, 1)).toEqual([outline, stairs]);
+  });
+
+  it('図のない階は、決めた大きさで空の図を作る', () => {
+    expect(emptyFloor('2', { width: 800, height: 600 })).toEqual({
+      id: '2',
+      width: 800,
+      height: 600,
+      shapes: [],
+      rooms: [],
     });
   });
 
@@ -80,7 +140,7 @@ describe('editor model', () => {
 
   it('階を差し替え、階構成の順に並べる', () => {
     const detail = makeDetails()[0];
-    const floor = { id: '1', image: { src: 'x.webp', width: 1, height: 1 }, rooms: [] };
+    const floor = { id: '1', width: 1, height: 1, rooms: [] };
     const next = withFloor(detail, floor, ['1', '3']);
     expect(next.floors.map((f) => f.id)).toEqual(['1', '3']);
     expect(detail.floors.map((f) => f.id)).toEqual(['3']);

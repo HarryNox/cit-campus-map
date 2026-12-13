@@ -2,7 +2,14 @@
 // Node から直接読み込むため、このファイルからの import は拡張子 .ts 付きで書く
 import { boundingBox, isSelfIntersecting, pointInPolygon, signedArea } from './geometry.ts';
 import { normalizeText } from './normalize.ts';
-import type { BuildingDetail, Campus, Point, RouteGraphData } from './types.ts';
+import type {
+  BuildingDetail,
+  Campus,
+  FloorShapeKind,
+  Point,
+  RoomKind,
+  RouteGraphData,
+} from './types.ts';
 import { validateGraph } from './validate-graph.ts';
 
 export interface Issue {
@@ -16,13 +23,22 @@ export interface ValidationInput {
   campus: Campus;
   /** ファイル名(拡張子なし)ごとの建物データ */
   buildings: Record<string, BuildingDetail>;
-  /** public/ からの相対パスの画像が存在するか */
-  imageExists: (src: string) => boolean;
   /** 経路網(data/graph.json)。省略すると経路網は調べない */
   graph?: RouteGraphData;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const SHAPE_KINDS: ReadonlySet<string> = new Set<FloorShapeKind>([
+  'outline',
+  'corridor',
+  'stairs',
+  'elevator',
+  'toilet',
+  'void',
+  'outdoor',
+  'other',
+]);
+const ROOM_KINDS: ReadonlySet<string> = new Set<RoomKind>(['room', 'toilet', 'common']);
 
 /** 多角形の不正を調べ、見つかった問題を返す */
 export function polygonProblems(
@@ -52,12 +68,12 @@ export function polygonProblems(
       box.y < 0 ||
       box.x + box.width > bounds.width ||
       box.y + box.height > bounds.height;
-    if (outside) problems.push('背景画像の範囲からはみ出しています');
+    if (outside) problems.push('図の範囲(width・height)からはみ出しています');
   }
   return problems;
 }
 
-export function validateData({ campus, buildings, imageExists, graph }: ValidationInput): Issue[] {
+export function validateData({ campus, buildings, graph }: ValidationInput): Issue[] {
   const issues: Issue[] = [];
   const error = (where: string, message: string) => issues.push({ level: 'error', where, message });
   const warn = (where: string, message: string) =>
@@ -127,15 +143,13 @@ export function validateData({ campus, buildings, imageExists, graph }: Validati
           `階 "${floor.id}" が campus.json の ${building.name} の階構成にありません`,
         );
       }
-      const { image } = floor;
       if (floor.metersPerPixel !== undefined && !(floor.metersPerPixel > 0)) {
         error(floorWhere, 'metersPerPixel は正の数にしてください');
       }
-      if (!image || !(image.width > 0) || !(image.height > 0)) {
-        error(floorWhere, '背景画像の幅と高さが正しくありません');
-      } else if (!imageExists(image.src)) {
-        error(floorWhere, `背景画像 "${image.src}" が public/ にありません`);
-      }
+      const sizeOk = floor.width > 0 && floor.height > 0;
+      if (!sizeOk) error(floorWhere, '図の大きさ(width・height)が正の数ではありません');
+      const bounds = sizeOk ? { width: floor.width, height: floor.height } : undefined;
+      issues.push(...shapeIssues(floor, floorWhere, bounds));
       floor.rooms.forEach((room, ri) => {
         const where = `${floorWhere} rooms[${ri}](${room.number ?? room.name ?? room.id})`;
         if (!room.id) {
@@ -163,7 +177,16 @@ export function validateData({ campus, buildings, imageExists, graph }: Validati
             }
           }
         }
-        for (const problem of polygonProblems(room.polygon, image)) error(where, problem);
+        if (room.kind !== undefined && !ROOM_KINDS.has(room.kind)) {
+          error(where, `kind "${room.kind}" は使えません(room・toilet・common)`);
+        }
+        if (room.mapLabel !== undefined && typeof room.mapLabel !== 'string') {
+          error(where, 'mapLabel は文字列にしてください');
+        }
+        if (room.kind !== 'toilet' && /トイレ/.test(room.name ?? '')) {
+          warn(where, 'トイレの部屋は kind を "toilet" にしてください(図で WC の色になります)');
+        }
+        for (const problem of polygonProblems(room.polygon, bounds)) error(where, problem);
         if (room.point && !pointInPolygon(room.point, room.polygon)) {
           warn(where, '代表点(point)が部屋の外にあります');
         }
@@ -171,5 +194,50 @@ export function validateData({ campus, buildings, imageExists, graph }: Validati
     });
   }
   if (graph) issues.push(...validateGraph(graph, campus, buildings));
+  return issues;
+}
+
+/** 階の図形(shapes)の検証 */
+function shapeIssues(
+  floor: BuildingDetail['floors'][number],
+  where: string,
+  bounds: { width: number; height: number } | undefined,
+): Issue[] {
+  const issues: Issue[] = [];
+  const { shapes } = floor;
+  if (shapes === undefined || (Array.isArray(shapes) && shapes.length === 0)) {
+    issues.push({
+      level: 'warning',
+      where,
+      message: '図形(shapes)がありません。部屋だけを描きます',
+    });
+    return issues;
+  }
+  if (!Array.isArray(shapes)) {
+    return [{ level: 'error', where, message: 'shapes は配列にしてください' }];
+  }
+  shapes.forEach((shape, i) => {
+    const shapeWhere = `${where} shapes[${i}](${shape.kind}${shape.label ? ` ${shape.label}` : ''})`;
+    if (!SHAPE_KINDS.has(shape.kind)) {
+      issues.push({
+        level: 'error',
+        where: shapeWhere,
+        message: `kind "${shape.kind}" は使えません`,
+      });
+    }
+    if (shape.label !== undefined && typeof shape.label !== 'string') {
+      issues.push({ level: 'error', where: shapeWhere, message: 'label は文字列にしてください' });
+    }
+    for (const problem of polygonProblems(shape.polygon, bounds)) {
+      issues.push({ level: 'error', where: shapeWhere, message: problem });
+    }
+  });
+  if (!shapes.some((s) => s.kind === 'outline')) {
+    issues.push({
+      level: 'error',
+      where,
+      message: '建物の外形(kind "outline")の図形がありません',
+    });
+  }
   return issues;
 }

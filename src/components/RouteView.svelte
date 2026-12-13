@@ -159,7 +159,7 @@
         endAt = p;
       }
     }
-    const unit = floor ? Math.max(floor.image.width, floor.image.height) / 100 : 10;
+    const unit = floor ? Math.max(floor.width, floor.height) / 100 : 10;
     const all = [...points, startAt, endAt];
     return {
       kind: 'floor' as const,
@@ -364,6 +364,7 @@
           label={`${legTitle(leg)}の経路`}
           marks={view.marks}
           focus={view.focus}
+          legendOpen={false}
         >
           {#snippet overlay()}
             <RouteOverlay

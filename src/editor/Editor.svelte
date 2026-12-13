@@ -1,25 +1,25 @@
 <!--
   データ作成ツール(開発者用。npm run dev で /editor.html を開く。本番のビルドには含めない)。
-  背景画像の上をクリックして部屋の多角形を置き、番号・室名を入れて、建物データの JSON を出力する。
+  階の図の上をクリックして部屋や図形(外形・廊下・階段など)の多角形を置き、建物データの JSON を出力する。
+  トレース用の下敷き画像は手元のファイルを選んで読み込む(ブラウザの中だけで使い、保存もコミットもしない)。
   経路網(ノード・エッジ)も階の図と全体図(屋外)の上で置き、data/graph.json を出力する。
 -->
 <script lang="ts">
+  import FloorPlan from '../components/FloorPlan.svelte';
   import PanZoom from '../components/PanZoom.svelte';
-  import { assetUrl, buildingDetails, campus, routeGraphData } from '../lib/data.ts';
-  import {
-    distanceToSegment,
-    representativePoint,
-    toSvgPath,
-    toSvgPoints,
-  } from '../lib/geometry.ts';
+  import { SHAPE_DEFAULT_LABELS } from '../lib/floor-label.ts';
+  import { buildingDetails, campus, routeGraphData } from '../lib/data.ts';
+  import { distanceToSegment, toSvgPath, toSvgPoints } from '../lib/geometry.ts';
   import { campusPosition } from '../lib/graph.ts';
   import { formatDataJson } from '../lib/json-format.ts';
   import type {
     BuildingDetail,
     Floor,
+    FloorShapeKind,
     GraphNode,
     GraphNodeKind,
     Point,
+    RoomKind,
     RouteGraphData,
   } from '../lib/types.ts';
   import { validateData } from '../lib/validate.ts';
@@ -45,8 +45,13 @@
     roomFields,
     upsertRoom,
     withFloor,
+    buildShape,
+    removeShape,
+    shapeFields,
+    upsertShape,
     type EditorTool,
     type RoomFields,
+    type ShapeFields,
   } from './model.ts';
 
   const buildings = campus.buildings.filter((b) => b.floors.length > 0);
@@ -60,6 +65,30 @@
     entrance: '入口',
     outdoor: '屋外',
   };
+  const SHAPE_KINDS: [FloorShapeKind, string][] = [
+    ['outline', '建物の外形'],
+    ['corridor', '廊下・ホール'],
+    ['stairs', '階段'],
+    ['elevator', 'エレベーター'],
+    ['toilet', 'トイレ(部屋以外)'],
+    ['void', '吹き抜け'],
+    ['outdoor', '屋外(中庭など)'],
+    ['other', 'その他の区画'],
+  ];
+  const SHAPE_KIND_LABELS = Object.fromEntries(SHAPE_KINDS) as Record<FloorShapeKind, string>;
+  const ROOM_KINDS: [RoomKind, string][] = [
+    ['room', '教室など'],
+    ['toilet', 'トイレ'],
+    ['common', 'ラウンジ・談話室など'],
+  ];
+  const EMPTY_ROOM_FIELDS: RoomFields = {
+    number: '',
+    name: '',
+    aliases: '',
+    kind: 'room',
+    mapLabel: '',
+  };
+  const EMPTY_SHAPE_FIELDS: ShapeFields = { kind: 'corridor', label: '', noLabel: false };
   const EDGE_FLAGS = [
     ['closed', '通行不可'],
     ['steps', '段差あり(エレベーターモードで通らない)'],
@@ -77,13 +106,26 @@
   let draft: Point[] = $state([]);
   let closed = $state(false);
   let editingId: string | undefined = $state();
-  let fields: RoomFields = $state({ number: '', name: '', aliases: '' });
+  let fields: RoomFields = $state({ ...EMPTY_ROOM_FIELDS });
+  /** 編集中の図形(shapes の位置)。新しい図形なら undefined */
+  let editingShape: number | undefined = $state();
+  let shapeInput: ShapeFields = $state({ ...EMPTY_SHAPE_FIELDS });
   let message = $state('');
 
-  // 新しい階の背景画像(ローカルのファイルを読み込んで確認する)
-  let newImageUrl = $state('');
-  let newImageSrc = $state('');
-  let newImageSize: { width: number; height: number } | undefined = $state();
+  // トレース用の下敷き画像。階ごとに、手元のファイルから読み込んだものをこのページの中だけで使う
+  // (URL.createObjectURL。サーバーにもリポジトリにも置かない)
+  interface Trace {
+    url: string;
+    name: string;
+    width: number;
+    height: number;
+  }
+  let traces: Record<string, Trace> = $state({});
+  let traceVisible = $state(true);
+  let traceOpacity = $state(0.5);
+  // 図のない階に新しく図を作るときの大きさ(下敷き画像を読み込むとその画素数になる)
+  let newWidth = $state(0);
+  let newHeight = $state(0);
 
   let svg: SVGSVGElement | undefined;
 
@@ -105,12 +147,10 @@
 
   const building = $derived(campus.buildings.find((b) => b.id === buildingId)!);
   const floor: Floor | undefined = $derived(detail.floors.find((f) => f.id === floorId));
-  const imageUrl = $derived(
-    floor
-      ? newImageUrl && floor.image.src === newImageSrc
-        ? newImageUrl
-        : assetUrl(floor.image.src)
-      : '',
+  const trace: Trace | undefined = $derived(traces[`${buildingId}-${floorId}`]);
+  /** 下敷き画像と図の縦横比が違う(図の大きさに引き伸ばして描く) */
+  const traceMismatch = $derived(
+    !!trace && !!floor && Math.abs(trace.width / trace.height - floor.width / floor.height) > 0.01,
   );
   const output = $derived(formatDataJson(detail));
   const graphOutput = $derived(formatDataJson(graph));
@@ -159,7 +199,6 @@
         ...Object.fromEntries(buildingDetails),
         [detail.building]: detail,
       },
-      imageExists: () => true,
       graph,
     }).filter((i) => i.where.startsWith('graph.json')),
   );
@@ -170,8 +209,6 @@
         ...Object.fromEntries(buildingDetails),
         [detail.building]: detail,
       },
-      // 画像の有無は npm run validate で確かめる
-      imageExists: () => true,
     }).filter((i) => i.where.startsWith(`buildings/${detail.building}.json`)),
   );
 
@@ -184,7 +221,9 @@
     draft = [];
     closed = false;
     editingId = undefined;
-    fields = { number: '', name: '', aliases: '' };
+    fields = { ...EMPTY_ROOM_FIELDS };
+    editingShape = undefined;
+    shapeInput = { ...EMPTY_SHAPE_FIELDS, kind: shapeInput.kind };
     message = '';
   }
 
@@ -330,22 +369,45 @@
     graphDirty = false;
   }
 
-  function onImageFile(e: Event) {
-    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+  function onTraceFile(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
-    if (newImageUrl) URL.revokeObjectURL(newImageUrl);
-    newImageUrl = URL.createObjectURL(file);
-    newImageSrc = `floors/${buildingId}-${floorId}.webp`;
+    const key = `${buildingId}-${floorId}`;
+    const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => (newImageSize = { width: img.naturalWidth, height: img.naturalHeight });
-    img.src = newImageUrl;
+    img.onload = () => {
+      const previous = traces[key];
+      if (previous) URL.revokeObjectURL(previous.url);
+      traces[key] = { url, name: file.name, width: img.naturalWidth, height: img.naturalHeight };
+      traceVisible = true;
+      if (!floor) {
+        newWidth = img.naturalWidth;
+        newHeight = img.naturalHeight;
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      message = `画像「${file.name}」を読み込めません`;
+    };
+    img.src = url;
+    // 同じファイルを選び直しても change が起きるようにする
+    input.value = '';
+  }
+
+  function clearTrace() {
+    const key = `${buildingId}-${floorId}`;
+    const current = traces[key];
+    if (!current) return;
+    URL.revokeObjectURL(current.url);
+    delete traces[key];
   }
 
   function addFloor() {
-    if (!newImageSize || !newImageSrc) return;
+    if (!(newWidth > 0 && newHeight > 0)) return;
     detail = withFloor(
       detail,
-      emptyFloor(floorId, { src: newImageSrc, ...newImageSize }),
+      emptyFloor(floorId, { width: Math.round(newWidth), height: Math.round(newHeight) }),
       building.floors.map((f) => f.id),
     );
     dirty = true;
@@ -360,7 +422,7 @@
   }
 
   function onCanvasClick(e: MouseEvent) {
-    if (tool !== 'room') {
+    if (tool === 'node' || tool === 'edge') {
       const hit = toImagePoint(e);
       // 画面上で 12px 以内のノードを押したとみなす
       if (hit) onGraphClick(hit.point, 12 * hit.unitsPerPixel);
@@ -436,6 +498,49 @@
     resetDraft();
   }
 
+  function saveShape() {
+    if (!floor) return;
+    const shape = buildShape(shapeInput, draft);
+    if (typeof shape === 'string') {
+      message = shape;
+      return;
+    }
+    const shapes = upsertShape(floor.shapes ?? [], shape, editingShape);
+    detail = withFloor(
+      detail,
+      { ...floor, shapes },
+      building.floors.map((f) => f.id),
+    );
+    dirty = true;
+    resetDraft();
+    message = `${SHAPE_KIND_LABELS[shape.kind]}の図形を保存しました。下の JSON に反映されています。`;
+  }
+
+  function editShape(index: number) {
+    const shape = floor?.shapes?.[index];
+    if (!shape) return;
+    editingShape = index;
+    shapeInput = shapeFields(shape);
+    draft = shape.polygon.map(([x, y]) => [x, y] as Point);
+    closed = true;
+    message = '';
+  }
+
+  function deleteShape(index: number) {
+    const shape = floor?.shapes?.[index];
+    if (!floor || !shape) return;
+    if (!confirm(`図形「${SHAPE_KIND_LABELS[shape.kind]} ${shape.label ?? ''}」を削除しますか?`)) {
+      return;
+    }
+    detail = withFloor(
+      detail,
+      { ...floor, shapes: removeShape(floor.shapes ?? [], index) },
+      building.floors.map((f) => f.id),
+    );
+    dirty = true;
+    resetDraft();
+  }
+
   async function copyOutput() {
     await navigator.clipboard.writeText(output);
     message = 'JSON をコピーしました';
@@ -495,7 +600,7 @@
           checked={campusView}
           onchange={() => {
             campusView = true;
-            if (tool === 'room') tool = 'node';
+            if (tool === 'room' || tool === 'shape') tool = 'node';
             if (nodeKind !== 'entrance') nodeKind = 'outdoor';
             resetDraft();
             resetGraphSelection();
@@ -506,7 +611,22 @@
     <fieldset class="tools">
       <legend>置くもの</legend>
       <label class:disabled={campusView}>
-        <input type="radio" bind:group={tool} value="room" disabled={campusView} /> 部屋
+        <input
+          type="radio"
+          bind:group={tool}
+          value="room"
+          disabled={campusView}
+          onchange={resetDraft}
+        /> 部屋
+      </label>
+      <label class:disabled={campusView}>
+        <input
+          type="radio"
+          bind:group={tool}
+          value="shape"
+          disabled={campusView}
+          onchange={resetDraft}
+        /> 図形
       </label>
       <label>
         <input type="radio" bind:group={tool} value="node" onchange={resetGraphSelection} /> 経路ノード
@@ -520,7 +640,7 @@
   <div class="body">
     <div class="canvas">
       {#snippet graphLayer()}
-        <g class="graph" class:faded={tool === 'room'}>
+        <g class="graph" class:faded={tool === 'room' || tool === 'shape'}>
           {#each visibleEdges as v (v.edge.from + '\u0000' + v.edge.to)}
             <line
               class="edge"
@@ -578,29 +698,36 @@
           />
         </PanZoom>
       {:else if floor}
-        <PanZoom
-          width={floor.image.width}
-          height={floor.image.height}
-          label="編集中の階の図"
-          maxZoom={20}
-        >
-          <image href={imageUrl} width={floor.image.width} height={floor.image.height} />
+        <PanZoom width={floor.width} height={floor.height} label="編集中の階の図" maxZoom={20}>
+          <FloorPlan {floor} />
+          {#if trace && traceVisible}
+            <!-- 下敷きは図の大きさに合わせて描く(縦横比が違うときは画面に注意を出す) -->
+            <image
+              href={trace.url}
+              width={floor.width}
+              height={floor.height}
+              preserveAspectRatio="none"
+              opacity={traceOpacity}
+            />
+          {/if}
           {#each floor.rooms as room (room.id)}
-            {@const [lx, ly] = representativePoint(room.polygon)}
             <polygon
               class="room"
               class:editing={room.id === editingId}
               points={toSvgPoints(room.polygon)}
             />
-            <text class="room-label" x={lx} y={ly}>{room.number ?? room.name}</text>
           {/each}
+          {#if tool === 'shape'}
+            {#each floor.shapes ?? [] as shape, i (i)}
+              <polygon
+                class="shape-outline"
+                class:editing={i === editingShape}
+                points={toSvgPoints(shape.polygon)}
+              />
+            {/each}
+          {/if}
           {@render graphLayer()}
-          <rect
-            class="hit"
-            width={floor.image.width}
-            height={floor.image.height}
-            {@attach canvasClick}
-          />
+          <rect class="hit" width={floor.width} height={floor.height} {@attach canvasClick} />
           {#if draft.length > 0}
             {#if closed}
               <polygon class="draft" points={toSvgPoints(draft)} />
@@ -616,24 +743,141 @@
         <div class="no-floor">
           <p>
             {building.name}
-            {building.floors.find((f) => f.id === floorId)
-              ?.label}の図はまだありません。背景画像を読み込んで階を追加します。
+            {building.floors.find((f) => f.id === floorId)?.label}の図はまだありません。
           </p>
-          <label>画像ファイル <input type="file" accept="image/*" onchange={onImageFile} /></label>
+          <p class="hint">
+            下敷き画像(間取り図を画像にしたもの)を読み込むと、その画素数を図の大きさにします。座標は図の画素で、部屋・図形・経路網で共通です。
+          </p>
           <label>
-            public/ からのパス <input bind:value={newImageSrc} placeholder="floors/5-1.webp" />
+            下敷き画像(手元のファイル)
+            <input type="file" accept="image/*" onchange={onTraceFile} />
           </label>
-          {#if newImageSize}<p>大きさ: {newImageSize.width} × {newImageSize.height}</p>{/if}
-          <button type="button" disabled={!newImageSize || !newImageSrc} onclick={addFloor}>
-            この画像で階を追加
+          <div class="row">
+            <label>幅 <input type="number" min="1" bind:value={newWidth} /></label>
+            <label>高さ <input type="number" min="1" bind:value={newHeight} /></label>
+          </div>
+          <button type="button" disabled={!(newWidth > 0 && newHeight > 0)} onclick={addFloor}>
+            この大きさで階を追加
           </button>
-          <p class="hint">画像ファイルは別途 public/ の上のパスに置いてください。</p>
         </div>
       {/if}
     </div>
 
     <aside>
-      {#if tool !== 'room'}
+      {#if !campusView && floor}
+        <section>
+          <h2>下敷き画像(トレース用)</h2>
+          <label>
+            画像を選ぶ <input type="file" accept="image/*" onchange={onTraceFile} />
+          </label>
+          {#if trace}
+            <p class="hint">
+              {trace.name}({trace.width} × {trace.height})。このページの中だけで使い、保存しません。
+            </p>
+            {#if traceMismatch}
+              <p class="warning-text">
+                図({floor.width} × {floor.height})と縦横比が違います。図の大きさに引き伸ばして表示しています。
+              </p>
+            {/if}
+            <div class="row">
+              <label><input type="checkbox" bind:checked={traceVisible} /> 表示</label>
+              <label>
+                濃さ
+                <input type="range" min="0.1" max="1" step="0.05" bind:value={traceOpacity} />
+              </label>
+              <button type="button" onclick={clearTrace}>外す</button>
+            </div>
+          {:else}
+            <p class="hint">
+              間取り図の画像(materials/
+              の資料から作ったもの)を選ぶと、図の上に重ねて表示します。図と同じ画素数の画像を使ってください。
+            </p>
+          {/if}
+        </section>
+      {/if}
+
+      {#if floor && tool === 'shape'}
+        <section>
+          <h2>
+            {editingShape !== undefined
+              ? `編集中: 図形 ${editingShape + 1}(${SHAPE_KIND_LABELS[shapeInput.kind]})`
+              : '新しい図形'}
+          </h2>
+          <p class="hint">
+            部屋と同じように頂点を置いて形を閉じ、種類を選んで保存します。図形は一覧の順に下から描き、部屋はその上に描きます(外形は先頭に入ります)。
+          </p>
+          <p>頂点 {draft.length} 個{closed ? '(閉じています)' : ''}</p>
+          <div class="row">
+            <button
+              type="button"
+              onclick={() => {
+                draft = draft.slice(0, -1);
+                closed = false;
+              }}
+              disabled={draft.length === 0}
+            >
+              1 点戻す
+            </button>
+            <button
+              type="button"
+              onclick={() => (closed = true)}
+              disabled={closed || draft.length < 3}
+            >
+              閉じる
+            </button>
+            <button type="button" onclick={resetDraft}>取り消し</button>
+            {#if editingShape !== undefined}
+              <button
+                type="button"
+                onclick={() => {
+                  draft = [];
+                  closed = false;
+                }}
+              >
+                形を描き直す
+              </button>
+            {/if}
+          </div>
+          <label>
+            種類
+            <select bind:value={shapeInput.kind}>
+              {#each SHAPE_KINDS as [kind, text] (kind)}
+                <option value={kind}>{text}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            図に出す文字(空なら「{SHAPE_DEFAULT_LABELS[shapeInput.kind] || 'なし'}」。改行は \n)
+            <input
+              bind:value={shapeInput.label}
+              disabled={shapeInput.noLabel}
+              placeholder="東階段"
+            />
+          </label>
+          <label><input type="checkbox" bind:checked={shapeInput.noLabel} /> 文字を出さない</label>
+          <button type="button" class="primary" onclick={saveShape} disabled={!closed}>
+            図形を保存
+          </button>
+          {#if message}<p class="message" role="status">{message}</p>{/if}
+        </section>
+
+        <section>
+          <h2>この階の図形({floor.shapes?.length ?? 0})</h2>
+          <ol class="rooms">
+            {#each floor.shapes ?? [] as shape, i (i)}
+              <li>
+                <button type="button" class="link" onclick={() => editShape(i)}>
+                  {SHAPE_KIND_LABELS[shape.kind]}
+                  {shape.label ?? ''}
+                </button>
+                <button type="button" class="small" onclick={() => deleteShape(i)}>削除</button>
+              </li>
+            {/each}
+          </ol>
+        </section>
+      {/if}
+
+      {#if tool === 'node' || tool === 'edge'}
         <section>
           <h2>経路網({campusView ? '全体図' : `${building.name} ${floorId}階`})</h2>
           {#if tool === 'node'}
@@ -847,6 +1091,18 @@
           <label>室名 <input bind:value={fields.name} placeholder="コンピュータ演習室1" /></label>
           <label>
             別名(カンマ区切り) <input bind:value={fields.aliases} placeholder="WC, お手洗い" />
+          </label>
+          <label>
+            種類(図の色)
+            <select bind:value={fields.kind}>
+              {#each ROOM_KINDS as [kind, text] (kind)}
+                <option value={kind}>{text}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            図に出す文字(空なら番号と室名。改行は \n)
+            <input bind:value={fields.mapLabel} placeholder="WC\n(女)" />
           </label>
           <button type="button" class="primary" onclick={saveRoom} disabled={!closed}>
             部屋を保存
@@ -1076,22 +1332,32 @@
   }
 
   .room {
-    fill: rgb(46 125 220 / 12%);
+    fill: none;
     stroke: #2e7ddc;
     stroke-width: 2;
     pointer-events: none;
   }
 
   .room.editing {
-    fill: none;
     stroke-dasharray: 6 4;
   }
 
-  .room-label {
-    font-size: 14px;
-    fill: #1f4f8a;
-    text-anchor: middle;
+  .shape-outline {
+    fill: none;
+    stroke: #8e44ad;
+    stroke-width: 1.5;
+    stroke-dasharray: 5 3;
     pointer-events: none;
+  }
+
+  .shape-outline.editing {
+    stroke: #e67e00;
+    stroke-width: 3;
+  }
+
+  .warning-text {
+    color: #a60;
+    font-size: 0.8rem;
   }
 
   .hit {

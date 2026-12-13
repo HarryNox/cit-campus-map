@@ -1,0 +1,55 @@
+/*
+  フロア図の配色。図(FloorPlan)と凡例(FloorMap)で共通に使う。
+  OS のダークモードでは暗い配色にする
+*/
+:root {
+  --fp-background: #f3f2ef;
+  --fp-wall: #6f7580;
+  --fp-corridor: #fdfcf9;
+  --fp-room: #e2ebf6;
+  --fp-room-text: #1b2a40;
+  --fp-toilet: #d4efe9;
+  --fp-toilet-text: #0b5a4f;
+  --fp-common: #f5ead2;
+  --fp-common-text: #6a4710;
+  --fp-stairs: #e6def4;
+  --fp-stairs-line: #a596c6;
+  --fp-stairs-text: #45336f;
+  --fp-elevator: #f4dcd6;
+  --fp-elevator-text: #7a2d22;
+  --fp-void: #ececec;
+  --fp-void-line: #b6b6b6;
+  --fp-void-text: #6b6b6b;
+  --fp-outdoor: #e2efd8;
+  --fp-outdoor-text: #3c6a29;
+  --fp-other: #e7e5e1;
+  --fp-other-text: #555;
+  --fp-halo: rgb(255 255 255 / 70%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fp-background: #17191d;
+    --fp-wall: #98a0ad;
+    --fp-corridor: #2b2f37;
+    --fp-room: #26384f;
+    --fp-room-text: #eaf1fb;
+    --fp-toilet: #1d4842;
+    --fp-toilet-text: #c4f2e8;
+    --fp-common: #4a3e26;
+    --fp-common-text: #f5e4bf;
+    --fp-stairs: #3a3156;
+    --fp-stairs-line: #7f70aa;
+    --fp-stairs-text: #e1d6fb;
+    --fp-elevator: #55332e;
+    --fp-elevator-text: #f8d4cc;
+    --fp-void: #1b1e23;
+    --fp-void-line: #4d535c;
+    --fp-void-text: #a6acb5;
+    --fp-outdoor: #24361f;
+    --fp-outdoor-text: #c2e2b2;
+    --fp-other: #33363d;
+    --fp-other-text: #cdd0d6;
+    --fp-halo: rgb(0 0 0 / 45%);
+  }
+}

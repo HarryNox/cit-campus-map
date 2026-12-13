@@ -247,7 +247,8 @@
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
-    background: #f7f7f5;
+    /* 地図ごとに変えられるようにする(フロア図はダークモードで暗くする) */
+    background: var(--map-background, #f7f7f5);
   }
 
   svg {
