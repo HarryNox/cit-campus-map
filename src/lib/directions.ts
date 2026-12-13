@@ -249,7 +249,9 @@ export function describeRoute(
         text: `${start}${goal}${meters(leg.distance)}${noIndoor ? '。建物の中の経路データはまだありません' : ''}`,
         leg: i,
       });
-      // 出た入口は、その前の階の区間で要約に入れている
+      // 出た入口は、その前の階の区間で要約に入れている。
+      // 図のない階の入口へ階段・EV で直接下りたときは階の区間がないので、ここで入れる
+      if (move && first.kind === 'entrance') chain.push(entranceName(first));
       chain.push('屋外');
       if (last.kind === 'entrance') chain.push(entranceLabel(last));
       return;
