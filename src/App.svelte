@@ -5,8 +5,9 @@
   import RouteView, { type RouteState } from './components/RouteView.svelte';
   import SearchBox from './components/SearchBox.svelte';
   import UpdateNotice from './components/UpdateNotice.svelte';
-  import { campus, findBuilding, names } from './lib/data.ts';
+  import { buildingDetails, campus, findBuilding, names } from './lib/data.ts';
   import { describeEndpoint } from './lib/directions.ts';
+  import { shownFloor } from './lib/floors.ts';
   import { parseEndpoint } from './lib/graph.ts';
   import { formatRoute, parseRoute, type Route } from './lib/route.ts';
   import type { RoomEntry } from './lib/search.ts';
@@ -147,7 +148,10 @@
           navigate({
             view: 'building',
             building: building.id,
-            floor: route.view === 'building' ? (route.floor ?? building.floors[0]?.id) : undefined,
+            floor:
+              route.view === 'building'
+                ? shownFloor(building, buildingDetails.get(building.id), route.floor)?.id
+                : undefined,
             room,
           })}
         onroutefrom={(endpoint) => openRoute({ from: endpoint })}
