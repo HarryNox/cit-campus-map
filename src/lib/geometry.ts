@@ -136,3 +136,23 @@ export function toSvgPath(rings: readonly (readonly Point[])[]): string {
     .map((ring) => `M${ring.map(([x, y]) => `${x},${y}`).join('L')}Z`)
     .join('');
 }
+
+/** 点から線分までの距離 */
+export function distanceToSegment([px, py]: Point, [ax, ay]: Point, [bx, by]: Point): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const length2 = dx * dx + dy * dy;
+  const t =
+    length2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/** 点から多角形までの距離。内側なら 0 */
+export function distanceToPolygon(point: Point, polygon: readonly Point[]): number {
+  if (pointInPolygon(point, polygon)) return 0;
+  let best = Infinity;
+  for (let i = 0; i < polygon.length; i++) {
+    best = Math.min(best, distanceToSegment(point, polygon[i], polygon[(i + 1) % polygon.length]));
+  }
+  return best;
+}

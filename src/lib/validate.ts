@@ -2,7 +2,8 @@
 // Node から直接読み込むため、このファイルからの import は拡張子 .ts 付きで書く
 import { boundingBox, isSelfIntersecting, pointInPolygon, signedArea } from './geometry.ts';
 import { normalizeText } from './normalize.ts';
-import type { BuildingDetail, Campus, Point } from './types.ts';
+import type { BuildingDetail, Campus, Point, RouteGraphData } from './types.ts';
+import { validateGraph } from './validate-graph.ts';
 
 export interface Issue {
   level: 'error' | 'warning';
@@ -17,6 +18,8 @@ export interface ValidationInput {
   buildings: Record<string, BuildingDetail>;
   /** public/ からの相対パスの画像が存在するか */
   imageExists: (src: string) => boolean;
+  /** 経路網(data/graph.json)。省略すると経路網は調べない */
+  graph?: RouteGraphData;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -54,7 +57,7 @@ export function polygonProblems(
   return problems;
 }
 
-export function validateData({ campus, buildings, imageExists }: ValidationInput): Issue[] {
+export function validateData({ campus, buildings, imageExists, graph }: ValidationInput): Issue[] {
   const issues: Issue[] = [];
   const error = (where: string, message: string) => issues.push({ level: 'error', where, message });
   const warn = (where: string, message: string) =>
@@ -125,6 +128,9 @@ export function validateData({ campus, buildings, imageExists }: ValidationInput
         );
       }
       const { image } = floor;
+      if (floor.metersPerPixel !== undefined && !(floor.metersPerPixel > 0)) {
+        error(floorWhere, 'metersPerPixel は正の数にしてください');
+      }
       if (!image || !(image.width > 0) || !(image.height > 0)) {
         error(floorWhere, '背景画像の幅と高さが正しくありません');
       } else if (!imageExists(image.src)) {
@@ -164,5 +170,6 @@ export function validateData({ campus, buildings, imageExists }: ValidationInput
       });
     });
   }
+  if (graph) issues.push(...validateGraph(graph, campus, buildings));
   return issues;
 }

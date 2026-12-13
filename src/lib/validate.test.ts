@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeCampus, makeDetails, square } from './fixtures.test-helper.ts';
+import { makeCampus, makeDetails, makeRoutingFixture, square } from './fixtures.test-helper.ts';
 import type { BuildingDetail, Campus } from './types.ts';
 import { polygonProblems, validateData } from './validate.ts';
 
@@ -124,5 +124,104 @@ describe('validateData', () => {
     });
     expect(errors).toEqual([]);
     expect(warnings).toEqual(['部屋番号が「号館+階」(53..)の規則に合いません']);
+  });
+});
+
+describe('validateData(経路網)', () => {
+  function runGraph(edit: (fixture: ReturnType<typeof makeRoutingFixture>) => void = () => {}) {
+    const fixture = makeRoutingFixture();
+    edit(fixture);
+    const issues = validateData({
+      campus: fixture.campus,
+      buildings: Object.fromEntries(fixture.details.map((d) => [d.building, d])),
+      imageExists: () => true,
+      graph: fixture.graph,
+    });
+    return {
+      errors: issues.filter((i) => i.level === 'error').map((i) => `${i.where}: ${i.message}`),
+      warnings: issues.filter((i) => i.level === 'warning').map((i) => i.message),
+    };
+  }
+
+  it('正しい経路網では問題なし', () => {
+    expect(runGraph()).toEqual({ errors: [], warnings: [] });
+  });
+
+  it('孤立ノード', () => {
+    const { errors } = runGraph(({ graph }) => {
+      graph.nodes.push({ id: 'lonely', kind: 'outdoor', x: 1, y: 1 });
+    });
+    expect(errors).toContain('graph.json lonely: どのエッジにもつながっていません');
+  });
+
+  it('部屋の未接続(扉がない・扉が本体から切れている)', () => {
+    const { errors } = runGraph(({ graph }) => {
+      graph.nodes = graph.nodes.filter((n) => n.id !== '5-3-d-5302');
+      graph.edges = graph.edges.filter((e) => e.from !== '5-3-d-5302');
+      // 8103 の扉と廊下 c2 だけを本体から切り離す
+      graph.edges = graph.edges.filter(
+        (e) =>
+          !['8-1-c1', '8-1-c3', '8-1-en'].some(
+            (id) => [e.from, e.to].includes(id) && [e.from, e.to].includes('8-1-c2'),
+          ),
+      );
+    });
+    expect(errors.some((e) => e.includes('5302') && e.includes('扉のノードがありません'))).toBe(
+      true,
+    );
+    expect(errors.some((e) => e.includes('ほかとつながっていないノードのまとまり'))).toBe(true);
+    expect(errors.some((e) => e.includes('8103') && e.includes('本体につながっていません'))).toBe(
+      true,
+    );
+  });
+
+  it('上下階の不整合: 縦穴が結ばれていない、隣り合わない階を結ぶ、別の縦穴を結ぶ', () => {
+    const missing = runGraph(({ graph }) => {
+      graph.edges = graph.edges.filter((e) => e.kind !== 'elevator');
+      // 孤立させないよう、1階のエレベーターは廊下にだけつながる
+    });
+    expect(missing.errors).toContain('graph.json 縦穴 "5-ev": 1階と 3階が結ばれていません');
+
+    const skip = runGraph(({ campus, graph }) => {
+      // 5号館を 1・2・3階にすると、1階と 3階は隣り合わない
+      campus.buildings[0].floors.splice(1, 0, { id: '2', label: '2階' });
+      void graph;
+    });
+    expect(skip.errors.some((e) => e.includes('上下に隣り合う階どうしを結んでください'))).toBe(
+      true,
+    );
+    expect(skip.errors).toContain(
+      'graph.json 縦穴 "5-st": 1階と 3階のあいだの階にノードがありません',
+    );
+
+    const mixed = runGraph(({ graph }) => {
+      graph.nodes.find((n) => n.id === '5-1-s')!.shaft = 'other';
+    });
+    expect(mixed.errors.some((e) => e.includes('別の縦穴'))).toBe(true);
+  });
+
+  it('参照切れ: ないノード・ない部屋・ない階、階をまたぐ walk', () => {
+    const { errors } = runGraph(({ graph }) => {
+      graph.edges.push({ from: '5-3-c1', to: 'nowhere', kind: 'walk' });
+      graph.nodes.find((n) => n.id === '8-1-d-lect')!.room = 'no-room';
+      graph.nodes.push({ id: 'x', kind: 'corridor', building: '8', floor: '9', x: 1, y: 1 });
+      graph.edges.push({ from: 'x', to: '8-1-c1', kind: 'walk' });
+      graph.edges.push({ from: '5-3-c1', to: '5-1-c1', kind: 'walk' });
+    });
+    expect(errors.some((e) => e.includes('ノード "nowhere" がありません'))).toBe(true);
+    expect(errors.some((e) => e.includes('部屋 "no-room"'))).toBe(true);
+    expect(errors.some((e) => e.includes('階 "9" が 8号館 の階構成にありません'))).toBe(true);
+    expect(errors.some((e) => e.includes('walk は同じ建物・同じ階のノードどうしを結びます'))).toBe(
+      true,
+    );
+  });
+
+  it('縮尺のない階・入口の全体図の位置がない', () => {
+    const { errors } = runGraph(({ details, graph }) => {
+      delete details[1].floors[0].metersPerPixel;
+      delete graph.nodes.find((n) => n.id === '8-1-en')!.campus;
+    });
+    expect(errors.some((e) => e.includes('metersPerPixel'))).toBe(true);
+    expect(errors.some((e) => e.includes('campus: [x, y] が必要です'))).toBe(true);
   });
 });

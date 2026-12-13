@@ -1,0 +1,294 @@
+// 最短経路を「階ごとの区間」と手順の文に変える
+import type { Arc, Endpoint, PathResult, RouteGraph } from './graph.ts';
+import type { BuildingDetail, Campus, GraphNode } from './types.ts';
+
+/** 建物・階・部屋の表示名を引く */
+export interface PlaceNames {
+  building(id: string): string;
+  hasBuilding(id: string): boolean;
+  floor(building: string, floor: string): string;
+  /** 下の階から数えた順番。分からなければ -1 */
+  floorIndex(building: string, floor: string): number;
+  room(id: string): { label: string; building: string; floor: string } | undefined;
+}
+
+export function placeNames(campus: Campus, details: Iterable<BuildingDetail>): PlaceNames {
+  const buildings = new Map(campus.buildings.map((b) => [b.id, b]));
+  const rooms = new Map<string, { label: string; building: string; floor: string }>();
+  for (const detail of details) {
+    for (const floor of detail.floors) {
+      for (const room of floor.rooms) {
+        rooms.set(room.id, {
+          label: room.number ?? room.name ?? room.id,
+          building: detail.building,
+          floor: floor.id,
+        });
+      }
+    }
+  }
+  return {
+    building: (id) => buildings.get(id)?.name ?? id,
+    hasBuilding: (id) => buildings.has(id),
+    floor: (b, f) => buildings.get(b)?.floors.find((x) => x.id === f)?.label ?? `${f}階`,
+    floorIndex: (b, f) => buildings.get(b)?.floors.findIndex((x) => x.id === f) ?? -1,
+    room: (id) => rooms.get(id),
+  };
+}
+
+/** 出発地・目的地の表示。known は、その部屋・建物がデータにあるか */
+export function describeEndpoint(
+  endpoint: Endpoint,
+  names: PlaceNames,
+): { title: string; sub: string; known: boolean } {
+  if (endpoint.kind === 'building') {
+    const known = names.hasBuilding(endpoint.building);
+    return {
+      title: known ? names.building(endpoint.building) : endpoint.building,
+      sub: known ? '建物の入口まで' : '見つかりません',
+      known,
+    };
+  }
+  const info = names.room(endpoint.room);
+  if (!info) return { title: endpoint.room, sub: '見つかりません', known: false };
+  return {
+    title: info.label,
+    sub: `${names.building(info.building)} ${names.floor(info.building, info.floor)}`,
+    known: true,
+  };
+}
+
+/** 地図に描く区間。floor は背景画像の座標、outdoor は全体図の座標で描く */
+export type Leg =
+  | { kind: 'floor'; building: string; floor: string; nodes: GraphNode[]; distance: number }
+  | { kind: 'outdoor'; nodes: GraphNode[]; distance: number };
+
+/** 区間のあいだの階の移動 */
+export interface VerticalMove {
+  kind: 'stairs' | 'elevator';
+  building: string;
+  name: string;
+  fromFloor: string;
+  toFloor: string;
+  /** この移動のあとに歩く区間の番号 */
+  nextLeg: number;
+}
+
+export interface RouteStep {
+  /** 見出し(例: "5号館 3階"、"屋外") */
+  title: string;
+  text: string;
+  /** 押したときに見せる区間の番号 */
+  leg: number;
+}
+
+export interface Directions {
+  legs: Leg[];
+  moves: VerticalMove[];
+  steps: RouteStep[];
+  /** 「5号館3階 5301 → 東階段で1階へ → …」の形の要約 */
+  summary: string;
+  /** 歩く距離(メートル) */
+  distance: number;
+  cost: number;
+}
+
+function verticalName(node: GraphNode): string {
+  return node.name ?? (node.kind === 'elevator' ? 'エレベーター' : '階段');
+}
+
+function entranceName(node: GraphNode): string {
+  return node.name ?? '入口';
+}
+
+/** 経路を区間に分ける。階段・エレベーターで階を移るところと、入口で屋内外が変わるところで区切る */
+export function splitLegs(
+  graph: RouteGraph,
+  path: PathResult,
+): { legs: Leg[]; moves: VerticalMove[] } {
+  const legs: Leg[] = [];
+  const moves: VerticalMove[] = [];
+  const node = (id: string) => graph.nodes.get(id)!;
+  let current: Leg | undefined;
+  let pending: VerticalMove | undefined;
+  path.arcs.forEach((arc: Arc, i) => {
+    const a = node(path.nodes[i]);
+    const b = node(path.nodes[i + 1]);
+    if (arc.edge.kind === 'stairs' || arc.edge.kind === 'elevator') {
+      // 同じ縦穴で続けて移動したときは 1 回の移動にまとめる
+      if (pending) {
+        pending.toFloor = b.floor!;
+      } else {
+        pending = {
+          kind: arc.edge.kind,
+          building: a.building!,
+          name: verticalName(a),
+          fromFloor: a.floor!,
+          toFloor: b.floor!,
+          nextLeg: -1,
+        };
+      }
+      current = undefined;
+      return;
+    }
+    const isOutdoor = arc.edge.kind === 'outdoor';
+    const sameLeg =
+      current &&
+      (isOutdoor
+        ? current.kind === 'outdoor'
+        : current.kind === 'floor' && current.building === a.building && current.floor === a.floor);
+    if (!current || !sameLeg) {
+      current = isOutdoor
+        ? { kind: 'outdoor', nodes: [a], distance: 0 }
+        : { kind: 'floor', building: a.building!, floor: a.floor!, nodes: [a], distance: 0 };
+      legs.push(current);
+      if (pending) {
+        pending.nextLeg = legs.length - 1;
+        moves.push(pending);
+        pending = undefined;
+      }
+    }
+    current.nodes.push(b);
+    current.distance += arc.distance;
+  });
+  return { legs, moves };
+}
+
+function meters(distance: number): string {
+  if (distance < 5) return '';
+  return `（約 ${Math.round(distance / 5) * 5} m）`;
+}
+
+export function describeRoute(
+  graph: RouteGraph,
+  path: PathResult,
+  from: Endpoint,
+  to: Endpoint,
+  names: PlaceNames,
+): Directions {
+  const { legs, moves } = splitLegs(graph, path);
+  const steps: RouteStep[] = [];
+  const chain: string[] = [];
+
+  const roomLabel = (id: string) => names.room(id)?.label ?? id;
+  const where = (building: string, floor: string, space = ' ') =>
+    `${names.building(building)}${space}${names.floor(building, floor)}`;
+  const entranceLabel = (n: GraphNode) =>
+    `${n.building ? names.building(n.building) + ' ' : ''}${entranceName(n)}`;
+
+  // 要約の最初
+  if (from.kind === 'room') {
+    const info = names.room(from.room);
+    chain.push(
+      info ? `${where(info.building, info.floor, '')} ${info.label}` : roomLabel(from.room),
+    );
+  } else {
+    chain.push(names.building(from.building));
+  }
+
+  legs.forEach((leg, i) => {
+    const first = leg.nodes[0];
+    const last = leg.nodes[leg.nodes.length - 1];
+    const isLastLeg = i === legs.length - 1;
+    const move = moves.find((m) => m.nextLeg === i);
+    if (move) {
+      const up =
+        names.floorIndex(move.building, move.toFloor) >
+        names.floorIndex(move.building, move.fromFloor);
+      const toLabel = names.floor(move.building, move.toFloor);
+      steps.push({
+        title: names.building(move.building),
+        text: `${move.name}で ${toLabel}へ${up ? '上る' : '下りる'}`,
+        leg: i,
+      });
+      chain.push(`${move.name}で${toLabel}へ`);
+    }
+
+    if (leg.kind === 'outdoor') {
+      const start = first.kind === 'entrance' ? `${entranceLabel(first)}から外に出て、` : '';
+      const goal = last.kind === 'entrance' ? `${entranceLabel(last)}へ` : '目的地へ';
+      const noIndoor = isLastLeg && last.kind === 'entrance' && last.floor === undefined;
+      steps.push({
+        title: '屋外',
+        text: `${start}${goal}${meters(leg.distance)}${noIndoor ? '。建物の中の経路データはまだありません' : ''}`,
+        leg: i,
+      });
+      // 出た入口は、その前の階の区間で要約に入れている
+      chain.push('屋外');
+      if (last.kind === 'entrance') chain.push(entranceLabel(last));
+      return;
+    }
+
+    // 階の中の区間
+    let start: string;
+    if (i === 0 && first.kind === 'door' && first.room) start = `${roomLabel(first.room)} を出て、`;
+    else if (first.kind === 'entrance') start = `${entranceName(first)}から入り、`;
+    else start = '';
+    let goal: string;
+    if (isLastLeg && last.kind === 'door' && last.room) goal = `${roomLabel(last.room)} に着く`;
+    else if (isLastLeg && last.kind === 'entrance') goal = `${entranceName(last)}に着く`;
+    else if (last.kind === 'entrance') goal = `${entranceName(last)}へ`;
+    else if (last.kind === 'stairs' || last.kind === 'elevator') goal = `${verticalName(last)}へ`;
+    else goal = '次へ';
+    steps.push({
+      title: where(leg.building, leg.floor),
+      text: `${start}${goal}${meters(leg.distance)}`,
+      leg: i,
+    });
+    if (!isLastLeg && last.kind === 'entrance') chain.push(entranceName(last));
+  });
+
+  // 要約の最後
+  if (to.kind === 'room') {
+    chain.push(roomLabel(to.room));
+  } else if (legs.length === 0 || chain[chain.length - 1] === '屋外') {
+    chain.push(names.building(to.building));
+  }
+
+  return {
+    legs,
+    moves,
+    steps,
+    summary: chain.join(' → '),
+    distance: path.distance,
+    cost: path.cost,
+  };
+}
+
+/**
+ * エレベーターモードで行けない理由。階段モードの経路のうち、階段や段差を使うところを挙げる
+ */
+export function explainElevatorFailure(
+  graph: RouteGraph,
+  stairsPath: PathResult,
+  names: PlaceNames,
+): string[] {
+  const reasons: string[] = [];
+  const seen = new Set<string>();
+  const elevatorBuildings = new Set(
+    [...graph.nodes.values()].filter((n) => n.kind === 'elevator').map((n) => n.building),
+  );
+  stairsPath.arcs.forEach((arc, i) => {
+    const a = graph.nodes.get(stairsPath.nodes[i])!;
+    const b = graph.nodes.get(stairsPath.nodes[i + 1])!;
+    if (arc.edge.kind === 'stairs' && a.building && a.floor && b.floor) {
+      const key = `stairs:${a.building}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const building = names.building(a.building);
+      reasons.push(
+        elevatorBuildings.has(a.building)
+          ? `${building}のエレベーターでは、この経路で必要な階（${names.floor(a.building, a.floor)}・${names.floor(a.building, b.floor)}）のあいだを移動できません。`
+          : `${building}にはエレベーターの情報がありません（資料で確認できていません）。階の移動に階段が必要です。`,
+      );
+    } else if (arc.edge.steps) {
+      const key = `steps:${a.id}:${b.id}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const place = a.building ? names.building(a.building) : '屋外';
+      reasons.push(
+        `${place}に段差のある区間${arc.edge.note ? `（${arc.edge.note}）` : ''}があり、避ける経路がありません。`,
+      );
+    }
+  });
+  return reasons;
+}
