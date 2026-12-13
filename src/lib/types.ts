@@ -1,6 +1,6 @@
 // 地図データ(data/ 以下の JSON)の型。形式の説明は docs/DATA.md を参照
 
-/** 座標 [x, y]。全体図ではメートル、フロア図では背景画像の画素 */
+/** 座標 [x, y]。全体図ではメートル、フロア図では図の座標(元にした間取り図の画素) */
 export type Point = [number, number];
 
 /** 出典 */
@@ -77,6 +77,12 @@ export interface Campus {
   buildings: CampusBuilding[];
 }
 
+/**
+ * 部屋の種類(図の色分けに使う)。
+ * room = 教室・研究室など(既定)、toilet = トイレ、common = ラウンジ・談話室・テラスなどの共用の場所
+ */
+export type RoomKind = 'room' | 'toilet' | 'common';
+
 export interface Room {
   /** データ全体で一意な ID。番号がある部屋は番号と同じにする */
   id: string;
@@ -86,28 +92,48 @@ export interface Room {
   name?: string;
   /** 検索用の別名 */
   aliases?: string[];
-  /** 部屋の領域(背景画像の画素座標) */
+  /** 種類。省略時は room */
+  kind?: RoomKind;
+  /** 図に出す短い名前(例: "WC\n(女)")。"\n" で改行する。省略時は番号と室名 */
+  mapLabel?: string;
+  /** 部屋の領域(図の座標) */
   polygon: Point[];
   /** 代表点。省略時は多角形から求める */
   point?: Point;
 }
 
-export interface FloorImage {
-  /** public/ からの相対パス */
-  src: string;
-  width: number;
-  height: number;
+/**
+ * フロア図の図形の種類。部屋(Room)以外の、図を描くための形。
+ * outline = 建物の外形(その階の床。廊下の色で塗る)、corridor = 廊下・ホール・ピロティ、
+ * stairs = 階段、elevator = エレベーター、toilet = 部屋として登録しないトイレ(多目的トイレなど)、
+ * void = 吹き抜け、outdoor = 中庭など屋外、other = その他の区画(設備・名前のない部屋など)
+ */
+export type FloorShapeKind =
+  'outline' | 'corridor' | 'stairs' | 'elevator' | 'toilet' | 'void' | 'outdoor' | 'other';
+
+export interface FloorShape {
+  kind: FloorShapeKind;
+  /** 図の座標 */
+  polygon: Point[];
+  /** 図に出す文字。省略時は種類ごとの既定(階段・EV・WC・吹き抜け)。"" で出さない。"\n" で改行 */
+  label?: string;
 }
 
 export interface Floor {
   /** campus.json の floors[].id と対応する */
   id: string;
-  image: FloorImage;
   /**
-   * 背景画像の 1 画素が何メートルか。経路の距離の計算に使う。
+   * 図の大きさ(座標の範囲)。座標は元にした間取り図の画素で、部屋・図形・経路網で共通
+   */
+  width: number;
+  height: number;
+  /**
+   * 図の 1 単位(画素)が何メートルか。経路の距離の計算に使う。
    * 公式の図は縮尺が正確でない略図のため、建物の輪郭の大きさから求めた目安の値
    */
   metersPerPixel?: number;
+  /** 図を描くための図形。描く順(下から)に並べる。部屋はこの上に描く */
+  shapes?: FloorShape[];
   rooms: Room[];
 }
 
@@ -131,7 +157,7 @@ export type GraphEdgeKind = 'walk' | 'stairs' | 'elevator' | 'outdoor';
 
 /**
  * 経路網のノード。
- * floor があるノードの座標はその階の背景画像の画素、floor がないノード(屋外と、図のない建物の入口)は
+ * floor があるノードの座標はその階の図の座標(画素)、floor がないノード(屋外と、図のない建物の入口)は
  * 全体図のメートル
  */
 export interface GraphNode {

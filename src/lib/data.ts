@@ -61,8 +61,3 @@ export function sourcesOf(ids: readonly string[]): Source[] {
     .map((id) => campus.sources.find((s) => s.id === id))
     .filter((s): s is Source => s !== undefined);
 }
-
-/** public/ に置いた画像の URL */
-export function assetUrl(src: string): string {
-  return import.meta.env.BASE_URL + src;
-}

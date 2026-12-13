@@ -8,6 +8,8 @@ const NODE_KINDS = new Set(['corridor', 'door', 'stairs', 'elevator', 'entrance'
 const EDGE_KINDS = new Set(['walk', 'stairs', 'elevator', 'outdoor']);
 /** 扉のノードが部屋の輪郭からこれ以上(画素)離れていたら警告する */
 const DOOR_TOLERANCE = 40;
+/** 階段・エレベーターのノードが、同じ種類の図形からこれ以上(画素)離れていたらエラーにする */
+const SHAFT_SHAPE_TOLERANCE = 40;
 
 function isPoint(value: unknown): boolean {
   return (
@@ -83,9 +85,26 @@ export function validateGraph(
             `${building.name} ${node.floor}階の図(buildings/${node.building}.json)がありません`,
           );
         } else {
-          const { width, height } = floor.image;
+          const { width, height } = floor;
           if (node.x < 0 || node.y < 0 || node.x > width || node.y > height) {
-            error(where, '背景画像の範囲の外にあります');
+            error(where, '図の範囲の外にあります');
+          }
+          // 図形のある階では、案内に出る階段・エレベーターが図にも描かれていること
+          if (
+            (node.kind === 'stairs' || node.kind === 'elevator') &&
+            (floor.shapes?.length ?? 0) > 0 &&
+            !floor.shapes!.some(
+              (s) =>
+                s.kind === node.kind &&
+                Array.isArray(s.polygon) &&
+                s.polygon.length >= 3 &&
+                distanceToPolygon([node.x, node.y], s.polygon) <= SHAFT_SHAPE_TOLERANCE,
+            )
+          ) {
+            error(
+              where,
+              `${node.kind === 'stairs' ? '階段' : 'エレベーター'}の図形(shapes の kind "${node.kind}")がこのノードの位置にありません`,
+            );
           }
           if (!floor.metersPerPixel) {
             // 階ごとに 1 回だけ出す

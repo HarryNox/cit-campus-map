@@ -2,6 +2,7 @@
 import type {
   BuildingDetail,
   Campus,
+  FloorShape,
   GraphEdge,
   GraphNode,
   Point,
@@ -13,6 +14,13 @@ export const square = (x: number, y: number, size = 10): Point[] => [
   [x + size, y],
   [x + size, y + size],
   [x, y + size],
+];
+
+/** 5号館の階の図形: 外形、東の階段(60, 20)、さらに東のエレベーター(90, 20) */
+const shapes5 = (): FloorShape[] => [
+  { kind: 'outline', polygon: square(0, 0, 100) },
+  { kind: 'stairs', polygon: square(55, 15), label: '東階段' },
+  { kind: 'elevator', polygon: square(85, 15) },
 ];
 
 export function makeCampus(): Campus {
@@ -82,13 +90,17 @@ export function makeDetails(): BuildingDetail[] {
       floors: [
         {
           id: '3',
-          image: { src: 'floors/5-3.webp', width: 100, height: 100 },
+          width: 100,
+          height: 100,
+          shapes: shapes5(),
           rooms: [
             { id: '5301', number: '5301', polygon: square(0, 0) },
             { id: '5302', number: '5302', polygon: square(10, 0) },
             {
               id: '5-3-wc',
               name: 'トイレ（男）',
+              kind: 'toilet',
+              mapLabel: 'WC\n(男)',
               aliases: ['WC', 'お手洗い'],
               polygon: square(20, 0),
             },
@@ -104,7 +116,9 @@ export function makeDetails(): BuildingDetail[] {
       floors: [
         {
           id: '1',
-          image: { src: 'floors/8-1.webp', width: 100, height: 100 },
+          width: 100,
+          height: 100,
+          shapes: [{ kind: 'outline', polygon: square(0, 0, 100) }],
           rooms: [
             { id: '8101', number: '8101', polygon: square(0, 0) },
             {
@@ -137,7 +151,9 @@ export function makeRoutingFixture(): {
   }
   details[0].floors.unshift({
     id: '1',
-    image: { src: 'floors/5-1.webp', width: 100, height: 100 },
+    width: 100,
+    height: 100,
+    shapes: shapes5(),
     metersPerPixel: 0.1,
     rooms: [{ id: '5101', number: '5101', polygon: square(0, 0) }],
   });
