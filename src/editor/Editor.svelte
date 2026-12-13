@@ -195,6 +195,7 @@
     floorId = campus.buildings.find((b) => b.id === id)?.floors[0]?.id ?? '1';
     dirty = false;
     resetDraft();
+    resetGraphSelection();
   }
 
   function changeFloor(id: string) {
@@ -482,6 +483,7 @@
           checked={!campusView}
           onchange={() => {
             campusView = false;
+            if (nodeKind === 'outdoor') nodeKind = 'corridor';
             resetGraphSelection();
           }}
         /> 階の図
@@ -705,7 +707,10 @@
                       graph,
                       selected.building!,
                       selected.shaft ?? '',
-                      building.floors.map((f) => f.id),
+                      // 選んだノードの建物の階順で隣り合う階を決める
+                      campus.buildings
+                        .find((b) => b.id === selected.building)
+                        ?.floors.map((f) => f.id) ?? [],
                     ),
                   )}
               >
