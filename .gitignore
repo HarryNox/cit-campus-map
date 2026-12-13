@@ -1,0 +1,18 @@
+# 依存・ビルド成果物
+node_modules/
+dist/
+coverage/
+
+# 大学の公式資料の原本はコミットしない(README の方針を参照)
+materials/
+
+# ローカル環境・秘匿情報
+.env
+.env.*
+*.local
+*.local.json
+*.log
+
+# OS が生成するファイル
+.DS_Store
+Thumbs.db

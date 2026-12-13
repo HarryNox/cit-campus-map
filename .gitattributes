@@ -1,0 +1,7 @@
+# Windows の core.autocrlf=true でも LF でチェックアウトし、Prettier の検査結果を CI と揃える
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.pdf binary
