@@ -151,7 +151,11 @@
           指定された建物が見つかりません。全体図から選んでください。
         </p>
       {/if}
-      <CampusMap selected={lastBuilding} onselect={(b) => openBuilding(b)} />
+      <CampusMap
+        selected={lastBuilding}
+        onselect={(b) => openBuilding(b)}
+        onroutefromhere={(from) => openRoute({ from })}
+      />
     {/if}
   </main>
 

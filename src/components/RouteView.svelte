@@ -14,7 +14,7 @@
 
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { findFloor, names, routeGraph } from '../lib/data.ts';
+  import { campus, findFloor, names, routeGraph } from '../lib/data.ts';
   import {
     describeEndpoint,
     describeRoute,
@@ -22,7 +22,14 @@
     type Leg,
   } from '../lib/directions.ts';
   import { boundingBox, representativePoint, type Rect } from '../lib/geometry.ts';
-  import { estimateMinutes, findRoute, parseEndpoint, type Endpoint } from '../lib/graph.ts';
+  import {
+    estimateMinutes,
+    findRoute,
+    formatEndpoint,
+    parseEndpoint,
+    type Endpoint,
+  } from '../lib/graph.ts';
+  import { nearestEntrance, statusMessage, trackLocation } from '../lib/location.ts';
   import type { GraphNode, Point } from '../lib/types.ts';
   import CampusMap from './CampusMap.svelte';
   import FloorMap from './FloorMap.svelte';
@@ -72,6 +79,41 @@
   function update(next: Partial<RouteState>) {
     shareMessage = '';
     onchange({ from, to, mode, ...next });
+  }
+
+  // 「現在地から」: 位置を 1 回だけ取得し、最も近い建物の入口を出発地にする
+  let locating = $state(false);
+  let hereMessage = $state('');
+  let stopLocating: (() => void) | undefined;
+  $effect(() => () => stopLocating?.());
+
+  function fromHere() {
+    stopLocating?.();
+    locating = true;
+    stopLocating = trackLocation({
+      geolocation: 'geolocation' in navigator ? navigator.geolocation : undefined,
+      secure: window.isSecureContext,
+      campus,
+      once: true,
+      onstatus: (status) => {
+        if (status.kind === 'waiting') {
+          hereMessage = statusMessage(status);
+          return;
+        }
+        locating = false;
+        const entrance =
+          status.kind === 'ok' ? nearestEntrance(routeGraph, status.point) : undefined;
+        if (entrance) {
+          hereMessage = '';
+          update({ from: formatEndpoint({ kind: 'here', node: entrance.node.id }) });
+        } else {
+          hereMessage =
+            status.kind === 'ok'
+              ? '近くに建物の入口が見つかりませんでした。'
+              : statusMessage(status);
+        }
+      },
+    });
   }
 
   function showLeg(index: number) {
@@ -255,6 +297,9 @@
       <PlacePicker label="出発" value={from} onchange={(v) => update({ from: v })} />
       <PlacePicker label="到着" value={to} onchange={(v) => update({ to: v })} />
       <div class="form-actions">
+        <button type="button" class="here-button" onclick={fromHere} disabled={locating}>
+          現在地から
+        </button>
         <button
           type="button"
           class="swap"
@@ -267,6 +312,7 @@
           <button type="button" class="done" onclick={() => (editing = false)}>閉じる</button>
         {/if}
       </div>
+      {#if hereMessage}<p class="here-message" role="status">{hereMessage}</p>{/if}
     </div>
   {/if}
 
@@ -322,6 +368,11 @@
     </div>
     {#if shareMessage}<p class="share-message" role="status">{shareMessage}</p>{/if}
     <p class="summary" data-testid="route-summary">{directions.summary}</p>
+    {#if fromEndpoint?.kind === 'here'}
+      <p class="here-note" data-testid="here-note">
+        出発地は、現在地に最も近い建物の入口（推定）です。現在地から入口までの道は表示していません。
+      </p>
+    {/if}
 
     <div class="leg-bar">
       <button
@@ -435,6 +486,31 @@
     border-radius: 6px;
     background: #fff;
     cursor: pointer;
+  }
+
+  .form-actions .here-button {
+    margin-right: auto;
+    border-color: #1f5fa8;
+    color: #1f5fa8;
+    font-weight: 700;
+  }
+
+  .here-message {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #fff8e1;
+    font-size: 0.8rem;
+    line-height: 1.5;
+  }
+
+  .here-note {
+    margin: 0 10px 4px;
+    padding: 4px 8px;
+    border-left: 3px solid #1e8c46;
+    background: #eef8f1;
+    font-size: 0.75rem;
+    line-height: 1.5;
   }
 
   .visually-hidden {
