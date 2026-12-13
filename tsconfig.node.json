@@ -1,5 +1,5 @@
 {
-  // Node で動く設定ファイル用
+  // Node で動く設定ファイルとスクリプト用
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],
@@ -8,6 +8,9 @@
     "types": ["node"],
     "strict": true,
     "noEmit": true,
+    // スクリプトは Node の型除去で直接実行するため、import に拡張子 .ts を書く
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
@@ -15,5 +18,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["vite.config.ts"]
+  "include": ["vite.config.ts", "scripts/**/*.ts"]
 }
