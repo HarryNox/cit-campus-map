@@ -24,5 +24,32 @@ describe('route', () => {
 
   it('壊れたエスケープでも落ちない', () => {
     expect(parseRoute('#/b/%E0%A4%A')).toEqual({ view: 'campus' });
+    expect(parseRoute('#/route?from=%E0%A4%A&to=8101')).toMatchObject({
+      view: 'route',
+      to: '8101',
+    });
+  });
+
+  it.each<[string, Route]>([
+    ['#/route', { view: 'route', mode: 'stairs' }],
+    [
+      '#/route?from=5301&to=8101&mode=elevator',
+      { view: 'route', from: '5301', to: '8101', mode: 'elevator' },
+    ],
+    ['#/route?from=5301&mode=xyz', { view: 'route', from: '5301', mode: 'stairs' }],
+    ['#/route?to=b%3A1', { view: 'route', to: 'b:1', mode: 'stairs' }],
+  ])('経路の URL「%s」を読む', (hash, route) => {
+    expect(parseRoute(hash)).toEqual(route);
+  });
+
+  it('経路の URL を書き出して読み戻せる', () => {
+    const route: Route = {
+      view: 'route',
+      from: '8-2-lecturers',
+      to: 'b:13-dining',
+      mode: 'elevator',
+    };
+    expect(formatRoute(route)).toBe('#/route?from=8-2-lecturers&to=b%3A13-dining&mode=elevator');
+    expect(parseRoute(formatRoute(route))).toEqual(route);
   });
 });

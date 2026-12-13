@@ -1,16 +1,23 @@
 <!-- キャンパス全体図。建物をタップすると選択する -->
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { campus, searchIndex, sourceCaption, sourcesOf } from '../lib/data.ts';
   import { boundingBox, toSvgPath, toSvgPoints } from '../lib/geometry.ts';
   import type { CampusBuilding } from '../lib/types.ts';
-  import PanZoom from './PanZoom.svelte';
+  import PanZoom, { type FocusRequest } from './PanZoom.svelte';
 
   interface Props {
     selected?: string;
-    onselect: (building: CampusBuilding) => void;
+    /** 建物のタップ。省略すると建物は選べない(経路の表示用) */
+    onselect?: (building: CampusBuilding) => void;
+    /** 経路の出発地・目的地の建物 */
+    marks?: Partial<Record<string, 'from' | 'to'>>;
+    focus?: FocusRequest | null;
+    /** 建物の上に重ねて描くもの(経路の線など) */
+    overlay?: Snippet;
   }
 
-  let { selected, onselect }: Props = $props();
+  let { selected, onselect, marks = {}, focus = null, overlay }: Props = $props();
 
   const { map } = campus;
   // 図の上方向は真北から東へ rotationDeg 回っているので、方位記号は逆に回す
@@ -29,20 +36,27 @@
   function onkeydown(e: KeyboardEvent, building: CampusBuilding) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      onselect(building);
+      onselect?.(building);
     }
   }
 </script>
 
 <div class="campus">
-  <PanZoom width={map.width} height={map.height} {home} label="キャンパス全体図">
+  <PanZoom width={map.width} height={map.height} {home} {focus} label="キャンパス全体図">
     <polygon class="site" points={toSvgPoints(campus.site)} />
     <!-- 名前が中庭(穴)の上にくる建物もあるため、名前のタップでも建物を選べるようにまとめる -->
     {#each campus.buildings as building (building.id)}
       {@const d = toSvgPath([building.polygon, ...(building.holes ?? [])])}
       {@const text = building.mapLabel ?? building.name}
-      {#if building.outOfScope}
-        <g class="building out">
+      {#if building.outOfScope || !onselect}
+        <g
+          class="building"
+          class:out={building.outOfScope}
+          class:has-data={!building.outOfScope && searchIndex.buildingsWithData.has(building.id)}
+          class:mark-from={marks[building.id] === 'from'}
+          class:mark-to={marks[building.id] === 'to'}
+          data-building={building.outOfScope ? undefined : building.id}
+        >
           <path {d} />
           <text x={building.label[0]} y={building.label[1]}>{text}</text>
         </g>
@@ -55,7 +69,7 @@
           tabindex="0"
           aria-label={`${building.name}${building.description ? `（${building.description}）` : ''}`}
           data-building={building.id}
-          onclick={() => onselect(building)}
+          onclick={() => onselect?.(building)}
           onkeydown={(e) => onkeydown(e, building)}
         >
           <path {d} />
@@ -63,12 +77,14 @@
         </g>
       {/if}
     {/each}
+    {@render overlay?.()}
   </PanZoom>
   <div class="compass" style:transform={`rotate(${northDeg}deg)`} role="img" aria-label="北の方向">
     <span>N</span>▲
   </div>
   <p class="legend">
-    <span class="swatch"></span>フロア図あり
+    <!-- 経路の表示(建物を選べないとき)は凡例を省き、出典だけを出す -->
+    {#if onselect}<span class="swatch"></span>フロア図あり{/if}
     <span class="caption">地図: {caption}</span>
   </p>
 </div>
@@ -131,8 +147,21 @@
     paint-order: stroke;
   }
 
-  .building.out {
+  .building.out,
+  .building:not([role]) {
     cursor: default;
+  }
+
+  .building.mark-from path {
+    fill: #b9e3c6;
+    stroke: #1e8c46;
+    stroke-width: 1.2;
+  }
+
+  .building.mark-to path {
+    fill: #f6c1c1;
+    stroke: #d63031;
+    stroke-width: 1.2;
   }
 
   .building.out path {
