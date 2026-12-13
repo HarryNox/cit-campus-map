@@ -1,10 +1,20 @@
 // データ作成ツールの状態操作。画面(Editor.svelte)から切り離してテストする。
-// P2 で経路網(ノード・エッジ)を置けるようにするときは、EditorTool に種類を足し、
-// 同じように「下書き → 確定 → 階のデータへ反映」の関数をこのファイルに追加する。
-import type { BuildingDetail, Floor, FloorImage, Point, Room } from '../lib/types.ts';
+import { distanceToPolygon, pointInPolygon } from '../lib/geometry.ts';
+import type {
+  BuildingDetail,
+  Floor,
+  FloorImage,
+  GraphEdge,
+  GraphEdgeKind,
+  GraphNode,
+  GraphNodeKind,
+  Point,
+  Room,
+  RouteGraphData,
+} from '../lib/types.ts';
 
-/** 配置する対象。現在は部屋だけ。P2 で 'node' | 'edge' を追加する */
-export type EditorTool = 'room';
+/** 配置する対象。部屋の多角形、経路網のノード、経路網のエッジ */
+export type EditorTool = 'room' | 'node' | 'edge';
 
 /** 部屋の属性の入力欄 */
 export interface RoomFields {
@@ -124,4 +134,181 @@ export function emptyBuildingDetail(buildingId: string, today: string): Building
 
 export function emptyFloor(floorId: string, image: FloorImage): Floor {
   return { id: floorId, image, rooms: [] };
+}
+
+// ---------- 経路網 ----------
+
+/** ノードの ID の頭に付ける、種類ごとの短い印 */
+const KIND_PREFIX: Record<GraphNodeKind, string> = {
+  corridor: 'c',
+  door: 'd',
+  stairs: 's',
+  elevator: 'ev',
+  entrance: 'en',
+  outdoor: 'o',
+};
+
+/**
+ * 新しいノードの ID。階のノードは「建物-階-種類連番」、図のない建物の入口は「建物-en連番」、
+ * 屋外は「o-連番」
+ */
+export function makeNodeId(
+  kind: GraphNodeKind,
+  place: { building?: string; floor?: string },
+  existingIds: ReadonlySet<string>,
+): string {
+  const prefix =
+    kind === 'outdoor'
+      ? 'o-'
+      : place.floor !== undefined
+        ? `${place.building}-${place.floor}-${KIND_PREFIX[kind]}`
+        : `${place.building}-${KIND_PREFIX[kind]}`;
+  for (let i = 1; ; i++) {
+    const id = `${prefix}${i}`;
+    if (!existingIds.has(id)) return id;
+  }
+}
+
+/** クリックした位置の部屋(中にあればその部屋、なければ最も近い部屋) */
+export function nearestRoom(rooms: readonly Room[], point: Point): Room | undefined {
+  let best: Room | undefined;
+  let bestDistance = Infinity;
+  for (const room of rooms) {
+    if (pointInPolygon(point, room.polygon)) return room;
+    const d = distanceToPolygon(point, room.polygon);
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = room;
+    }
+  }
+  return best;
+}
+
+/** 2 つのノードを結ぶエッジの種類。結べない組み合わせなら理由の文を返す */
+export function inferEdgeKind(a: GraphNode, b: GraphNode): GraphEdgeKind | string {
+  if (a.id === b.id) return '同じノードは結べません';
+  const vertical = (n: GraphNode) => n.kind === 'stairs' || n.kind === 'elevator';
+  if (a.floor !== undefined && a.building === b.building && a.floor === b.floor) return 'walk';
+  if (vertical(a) && vertical(b) && a.shaft === b.shaft && a.kind === b.kind) {
+    return a.kind as 'stairs' | 'elevator';
+  }
+  const outside = (n: GraphNode) => n.kind === 'outdoor' || n.kind === 'entrance';
+  if (outside(a) && outside(b)) return 'outdoor';
+  return '同じ階のノードどうし、屋外と入口、または同じ縦穴の階段・エレベーターどうしを結んでください';
+}
+
+function samePair(edge: GraphEdge, a: string, b: string): boolean {
+  return (edge.from === a && edge.to === b) || (edge.from === b && edge.to === a);
+}
+
+export function addNode(graph: RouteGraphData, node: GraphNode): RouteGraphData {
+  return { ...graph, nodes: [...graph.nodes, node] };
+}
+
+/** ノードの属性を変える。値が undefined の属性は消す */
+export function updateNode(
+  graph: RouteGraphData,
+  id: string,
+  patch: Partial<Omit<GraphNode, 'id'>>,
+): RouteGraphData {
+  return {
+    ...graph,
+    nodes: graph.nodes.map((n) => {
+      if (n.id !== id) return n;
+      const next: Record<string, unknown> = { ...n, ...patch };
+      for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+      return next as unknown as GraphNode;
+    }),
+  };
+}
+
+/** ノードと、そのノードにつながるエッジを消す */
+export function removeNode(graph: RouteGraphData, id: string): RouteGraphData {
+  return {
+    nodes: graph.nodes.filter((n) => n.id !== id),
+    edges: graph.edges.filter((e) => e.from !== id && e.to !== id),
+  };
+}
+
+/** エッジを足す。結べないとき・すでにあるときは理由の文を返す */
+export function addEdge(graph: RouteGraphData, from: string, to: string): RouteGraphData | string {
+  const a = graph.nodes.find((n) => n.id === from);
+  const b = graph.nodes.find((n) => n.id === to);
+  if (!a || !b) return 'ノードが見つかりません';
+  const kind = inferEdgeKind(a, b);
+  if (kind !== 'walk' && kind !== 'outdoor' && kind !== 'stairs' && kind !== 'elevator') {
+    return kind;
+  }
+  if (graph.edges.some((e) => samePair(e, from, to))) return 'すでに結ばれています';
+  return { ...graph, edges: [...graph.edges, { from, to, kind }] };
+}
+
+export function updateEdge(
+  graph: RouteGraphData,
+  from: string,
+  to: string,
+  patch: Partial<Omit<GraphEdge, 'from' | 'to' | 'kind'>>,
+): RouteGraphData {
+  return {
+    ...graph,
+    edges: graph.edges.map((e) => {
+      if (!samePair(e, from, to)) return e;
+      const next: Record<string, unknown> = { ...e, ...patch };
+      for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+      return next as unknown as GraphEdge;
+    }),
+  };
+}
+
+export function removeEdge(graph: RouteGraphData, from: string, to: string): RouteGraphData {
+  return { ...graph, edges: graph.edges.filter((e) => !samePair(e, from, to)) };
+}
+
+/**
+ * 縦穴(同じ shaft の階段・エレベーター)の、上下に隣り合う階のノードをエッジで結ぶ。
+ * すでに結ばれている組は足さない。floorOrder は建物の階 ID(下の階から)
+ */
+export function connectShaft(
+  graph: RouteGraphData,
+  building: string,
+  shaft: string,
+  floorOrder: readonly string[],
+): RouteGraphData {
+  const members = graph.nodes
+    .filter(
+      (n) =>
+        n.building === building &&
+        n.shaft === shaft &&
+        (n.kind === 'stairs' || n.kind === 'elevator') &&
+        n.floor !== undefined,
+    )
+    .sort((a, b) => floorOrder.indexOf(a.floor!) - floorOrder.indexOf(b.floor!));
+  const edges = [...graph.edges];
+  for (let i = 0; i + 1 < members.length; i++) {
+    const a = members[i];
+    const b = members[i + 1];
+    if (floorOrder.indexOf(b.floor!) - floorOrder.indexOf(a.floor!) !== 1) continue;
+    if (a.kind !== b.kind) continue;
+    if (edges.some((e) => samePair(e, a.id, b.id))) continue;
+    edges.push({ from: a.id, to: b.id, kind: a.kind as 'stairs' | 'elevator' });
+  }
+  return { ...graph, edges };
+}
+
+/** 画面上の点に最も近いノード(tolerance 以内) */
+export function hitNode(
+  nodes: readonly { id: string; at: Point }[],
+  point: Point,
+  tolerance: number,
+): string | undefined {
+  let best: string | undefined;
+  let bestDistance = tolerance;
+  for (const { id, at } of nodes) {
+    const d = Math.hypot(at[0] - point[0], at[1] - point[1]);
+    if (d <= bestDistance) {
+      bestDistance = d;
+      best = id;
+    }
+  }
+  return best;
 }

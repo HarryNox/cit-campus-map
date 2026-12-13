@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { makeDetails, square } from '../lib/fixtures.test-helper.ts';
-import type { Room } from '../lib/types.ts';
+import type { GraphNode, Room, RouteGraphData } from '../lib/types.ts';
 import {
+  addEdge,
+  addNode,
   addVertex,
+  connectShaft,
+  hitNode,
+  makeNodeId,
+  nearestRoom,
+  removeEdge,
+  removeNode,
+  updateEdge,
+  updateNode,
   buildRoom,
   isNearFirstVertex,
   makeRoomId,
@@ -74,5 +84,91 @@ describe('editor model', () => {
     const next = withFloor(detail, floor, ['1', '3']);
     expect(next.floors.map((f) => f.id)).toEqual(['1', '3']);
     expect(detail.floors.map((f) => f.id)).toEqual(['3']);
+  });
+});
+
+describe('editor model(経路網)', () => {
+  const node = (id: string, extra: Partial<GraphNode> = {}): GraphNode => ({
+    id,
+    kind: 'corridor',
+    building: '5',
+    floor: '1',
+    x: 0,
+    y: 0,
+    ...extra,
+  });
+
+  it('ノードの ID は種類と場所から作り、重複を避ける', () => {
+    expect(makeNodeId('corridor', { building: '5', floor: '3' }, new Set(['5-3-c1']))).toBe(
+      '5-3-c2',
+    );
+    expect(makeNodeId('outdoor', {}, new Set())).toBe('o-1');
+    expect(makeNodeId('entrance', { building: '1' }, new Set())).toBe('1-en1');
+  });
+
+  it('扉を置いた位置の部屋(中になければ最も近い部屋)', () => {
+    const rooms = makeDetails()[0].floors[0].rooms;
+    expect(nearestRoom(rooms, [15, 5])?.id).toBe('5302');
+    expect(nearestRoom(rooms, [26, 14])?.id).toBe('5-3-wc');
+  });
+
+  it('エッジの種類はノードから決め、結べない組は理由を返す', () => {
+    const graph: RouteGraphData = {
+      nodes: [
+        node('a'),
+        node('b', { x: 10 }),
+        node('s1', { kind: 'stairs', shaft: 'x' }),
+        node('s3', { kind: 'stairs', shaft: 'x', floor: '3' }),
+        node('o', { kind: 'outdoor', building: undefined, floor: undefined }),
+        node('en', { kind: 'entrance', campus: [1, 1] }),
+      ],
+      edges: [],
+    };
+    const g1 = addEdge(graph, 'a', 'b');
+    expect(typeof g1).toBe('object');
+    expect((g1 as RouteGraphData).edges).toEqual([{ from: 'a', to: 'b', kind: 'walk' }]);
+    expect(addEdge(g1 as RouteGraphData, 'b', 'a')).toBe('すでに結ばれています');
+    expect((addEdge(graph, 's1', 's3') as RouteGraphData).edges[0].kind).toBe('stairs');
+    expect((addEdge(graph, 'o', 'en') as RouteGraphData).edges[0].kind).toBe('outdoor');
+    expect(typeof addEdge(graph, 'o', 'a')).toBe('string');
+  });
+
+  it('縦穴を上下の階で結ぶ(すでにある組は足さない)', () => {
+    const graph: RouteGraphData = {
+      nodes: [
+        node('s1', { kind: 'stairs', shaft: 'x' }),
+        node('s2', { kind: 'stairs', shaft: 'x', floor: '2' }),
+        node('s3', { kind: 'stairs', shaft: 'x', floor: '3' }),
+      ],
+      edges: [{ from: 's2', to: 's1', kind: 'stairs' }],
+    };
+    const next = connectShaft(graph, '5', 'x', ['1', '2', '3']);
+    expect(next.edges).toEqual([
+      { from: 's2', to: 's1', kind: 'stairs' },
+      { from: 's2', to: 's3', kind: 'stairs' },
+    ]);
+  });
+
+  it('ノードを消すとつながるエッジも消え、属性の undefined は消す', () => {
+    let graph: RouteGraphData = {
+      nodes: [node('a', { name: '東口' }), node('b')],
+      edges: [{ from: 'a', to: 'b', kind: 'walk' }],
+    };
+    graph = updateNode(graph, 'a', { name: undefined, estimated: true });
+    expect(graph.nodes[0]).toEqual({ ...node('a'), estimated: true });
+    graph = updateEdge(graph, 'b', 'a', { closed: true });
+    expect(graph.edges[0].closed).toBe(true);
+    expect(removeNode(graph, 'a')).toEqual({ nodes: [node('b')], edges: [] });
+    expect(removeEdge(graph, 'a', 'b').edges).toEqual([]);
+    expect(addNode(graph, node('c')).nodes).toHaveLength(3);
+  });
+
+  it('クリックに最も近いノード', () => {
+    const nodes = [
+      { id: 'a', at: [0, 0] as [number, number] },
+      { id: 'b', at: [5, 0] as [number, number] },
+    ];
+    expect(hitNode(nodes, [4, 0], 3)).toBe('b');
+    expect(hitNode(nodes, [20, 0], 3)).toBeUndefined();
   });
 });
