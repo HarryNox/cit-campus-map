@@ -103,6 +103,11 @@ export interface Floor {
   /** campus.json の floors[].id と対応する */
   id: string;
   image: FloorImage;
+  /**
+   * 背景画像の 1 画素が何メートルか。経路の距離の計算に使う。
+   * 公式の図は縮尺が正確でない略図のため、建物の輪郭の大きさから求めた目安の値
+   */
+  metersPerPixel?: number;
   rooms: Room[];
 }
 
@@ -116,4 +121,59 @@ export interface BuildingDetail {
   sources: string[];
   /** 図がある階だけを並べる */
   floors: Floor[];
+}
+
+/** 経路網のノードの種類 */
+export type GraphNodeKind = 'corridor' | 'door' | 'stairs' | 'elevator' | 'entrance' | 'outdoor';
+
+/** 経路網のエッジの種類 */
+export type GraphEdgeKind = 'walk' | 'stairs' | 'elevator' | 'outdoor';
+
+/**
+ * 経路網のノード。
+ * floor があるノードの座標はその階の背景画像の画素、floor がないノード(屋外と、図のない建物の入口)は
+ * 全体図のメートル
+ */
+export interface GraphNode {
+  /** データ全体で一意な ID */
+  id: string;
+  kind: GraphNodeKind;
+  /** 建物 ID。屋外のノードには書かない */
+  building?: string;
+  /** 階 ID */
+  floor?: string;
+  x: number;
+  y: number;
+  /** floor のある入口の、全体図上の位置(メートル)。屋外の経路とつなぐのに使う */
+  campus?: Point;
+  /** door: つながる部屋の ID */
+  room?: string;
+  /** stairs・elevator: 同じ縦穴を表す ID(例: "5-east")。各階のノードで同じ値にする */
+  shaft?: string;
+  /** 案内に出す名前(例: "東階段"、"南口") */
+  name?: string;
+  /** 資料から位置を確定できず、推定で置いた */
+  estimated?: boolean;
+  /** 根拠や注意 */
+  note?: string;
+}
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  kind: GraphEdgeKind;
+  /** 通るコスト(メートル相当)。省略すると距離や階数から求める */
+  cost?: number;
+  /** 数段の段差がある。エレベーターモードでは通らない */
+  steps?: boolean;
+  /** 通行不可(夜間施錠・関係者専用など)。経路探索で使わない */
+  closed?: boolean;
+  estimated?: boolean;
+  note?: string;
+}
+
+/** data/graph.json */
+export interface RouteGraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
 }

@@ -2,7 +2,7 @@
 // 使い方: node scripts/validate-data.ts [データのディレクトリ] [public のディレクトリ]
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BuildingDetail, Campus } from '../src/lib/types.ts';
+import type { BuildingDetail, Campus, RouteGraphData } from '../src/lib/types.ts';
 import { validateData, type Issue } from '../src/lib/validate.ts';
 
 const dataDir = process.argv[2] ?? 'data';
@@ -27,9 +27,13 @@ if (existsSync(buildingsDir)) {
   }
 }
 
+const graphPath = join(dataDir, 'graph.json');
+const graph = existsSync(graphPath) ? readJson<RouteGraphData>(graphPath) : undefined;
+
 const issues: Issue[] = validateData({
   campus,
   buildings,
+  graph,
   imageExists: (src) => !src.includes('..') && existsSync(join(publicDir, src)),
 });
 
@@ -43,7 +47,10 @@ const rooms = Object.values(buildings).reduce(
   (n, b) => n + b.floors.reduce((m, f) => m + f.rooms.length, 0),
   0,
 );
+const graphSummary = graph
+  ? `、経路網のノード ${graph.nodes.length} 件・エッジ ${graph.edges.length} 件(推定で置いたノード ${graph.nodes.filter((n) => n.estimated).length} 件)`
+  : '、経路網なし';
 console.log(
-  `建物 ${campus.buildings.length} 件、フロア図のある建物 ${Object.keys(buildings).length} 件、部屋 ${rooms} 件を検証しました(エラー ${errors} 件、警告 ${warnings} 件)`,
+  `建物 ${campus.buildings.length} 件、フロア図のある建物 ${Object.keys(buildings).length} 件、部屋 ${rooms} 件${graphSummary}を検証しました(エラー ${errors} 件、警告 ${warnings} 件)`,
 );
 if (errors > 0) process.exit(1);

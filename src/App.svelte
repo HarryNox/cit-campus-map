@@ -2,8 +2,11 @@
   import About from './components/About.svelte';
   import BuildingView from './components/BuildingView.svelte';
   import CampusMap from './components/CampusMap.svelte';
+  import RouteView, { type RouteState } from './components/RouteView.svelte';
   import SearchBox from './components/SearchBox.svelte';
-  import { campus, findBuilding } from './lib/data.ts';
+  import { campus, findBuilding, names } from './lib/data.ts';
+  import { describeEndpoint } from './lib/directions.ts';
+  import { parseEndpoint } from './lib/graph.ts';
   import { formatRoute, parseRoute, type Route } from './lib/route.ts';
   import type { RoomEntry } from './lib/search.ts';
   import type { CampusBuilding } from './lib/types.ts';
@@ -18,6 +21,15 @@
       : null,
   );
   let showAbout = $state(false);
+  // 経路の条件。経路の画面から地図に戻って部屋を選ぶあいだも覚えておく
+  let routeDraft: RouteState = $state(
+    initialRoute.view === 'route'
+      ? { from: initialRoute.from, to: initialRoute.to, mode: initialRoute.mode }
+      : { mode: 'stairs' },
+  );
+  $effect(() => {
+    if (route.view === 'route') routeDraft = { from: route.from, to: route.to, mode: route.mode };
+  });
 
   const building = $derived(route.view === 'building' ? findBuilding(route.building) : undefined);
   const missingBuilding = $derived(route.view === 'building' && !building);
@@ -60,6 +72,18 @@
     );
   }
 
+  /** 経路の画面を開く。ほかの画面からは履歴に積み、経路の画面の中の変更は置き換える */
+  function openRoute(next: Partial<RouteState>) {
+    const state = { ...routeDraft, ...next };
+    routeDraft = state;
+    navigate({ view: 'route', ...state }, { push: route.view !== 'route' });
+  }
+
+  function draftLabel(value: string | undefined): string {
+    const endpoint = parseEndpoint(value);
+    return endpoint ? describeEndpoint(endpoint, names).title : '未指定';
+  }
+
   function back() {
     // 履歴を戻ると、建物の中で検索したあとは前の建物に戻ってしまうため、全体図へ進む
     navigate({ view: 'campus' }, { push: true });
@@ -68,12 +92,42 @@
 
 <div class="app">
   <header>
-    <h1>{SITE_TITLE}<span class="unofficial">非公式</span></h1>
+    <div class="title-row">
+      <h1>{SITE_TITLE}<span class="unofficial">非公式</span></h1>
+      {#if route.view !== 'route'}
+        <button type="button" class="route-button" onclick={() => openRoute({})}>経路</button>
+      {/if}
+    </div>
     <SearchBox onopenroom={openRoom} onopenbuilding={openBuilding} />
   </header>
 
+  {#if route.view !== 'route' && (routeDraft.from || routeDraft.to)}
+    <div class="draft" role="status">
+      <span class="draft-text">
+        経路: {draftLabel(routeDraft.from)} → {draftLabel(routeDraft.to)}
+      </span>
+      <button type="button" onclick={() => openRoute({})}>経路へ</button>
+      <button
+        type="button"
+        class="draft-clear"
+        aria-label="経路の指定を消す"
+        onclick={() => (routeDraft = { mode: routeDraft.mode })}
+      >
+        ×
+      </button>
+    </div>
+  {/if}
+
   <main>
-    {#if route.view === 'building' && building}
+    {#if route.view === 'route'}
+      <RouteView
+        from={route.from}
+        to={route.to}
+        mode={route.mode}
+        onchange={(next) => openRoute(next)}
+        onmap={() => navigate({ view: 'campus' }, { push: true })}
+      />
+    {:else if route.view === 'building' && building}
       <BuildingView
         {building}
         floorId={route.floor}
@@ -88,6 +142,8 @@
             floor: route.view === 'building' ? (route.floor ?? building.floors[0]?.id) : undefined,
             room,
           })}
+        onroutefrom={(endpoint) => openRoute({ from: endpoint })}
+        onrouteto={(endpoint) => openRoute({ to: endpoint })}
       />
     {:else}
       {#if missingBuilding}
@@ -145,8 +201,61 @@
     border-bottom: 1px solid #d5dbe3;
   }
 
-  h1 {
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     margin: 0 0 6px;
+  }
+
+  .route-button {
+    flex: none;
+    padding: 4px 12px;
+    border: 1px solid #1f5fa8;
+    border-radius: 999px;
+    background: #fff;
+    color: #1f5fa8;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .draft {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: #e8f1fb;
+    border-bottom: 1px solid #c5d6ea;
+    font-size: 0.8rem;
+  }
+
+  .draft-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .draft button {
+    flex: none;
+    padding: 4px 10px;
+    border: 1px solid #1f5fa8;
+    border-radius: 6px;
+    background: #fff;
+    color: #1f5fa8;
+    cursor: pointer;
+  }
+
+  .draft .draft-clear {
+    border-color: #bbb;
+    color: #444;
+  }
+
+  h1 {
+    margin: 0;
     font-size: 1rem;
     display: flex;
     align-items: center;

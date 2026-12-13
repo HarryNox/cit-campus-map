@@ -1,5 +1,12 @@
 // テスト用の小さな地図データ
-import type { BuildingDetail, Campus, Point } from './types.ts';
+import type {
+  BuildingDetail,
+  Campus,
+  GraphEdge,
+  GraphNode,
+  Point,
+  RouteGraphData,
+} from './types.ts';
 
 export const square = (x: number, y: number, size = 10): Point[] => [
   [x, y],
@@ -112,4 +119,105 @@ export function makeDetails(): BuildingDetail[] {
       ],
     },
   ];
+}
+
+/**
+ * 経路のテスト用。5号館に 1階を足し(3階との 2 階建てとして扱う)、経路網を作る。
+ * 縮尺は 0.1 m/画素(10 画素 = 1 m)
+ */
+export function makeRoutingFixture(): {
+  campus: Campus;
+  details: BuildingDetail[];
+  graph: RouteGraphData;
+} {
+  const campus = makeCampus();
+  const details = makeDetails();
+  for (const detail of details) {
+    for (const floor of detail.floors) floor.metersPerPixel = 0.1;
+  }
+  details[0].floors.unshift({
+    id: '1',
+    image: { src: 'floors/5-1.webp', width: 100, height: 100 },
+    metersPerPixel: 0.1,
+    rooms: [{ id: '5101', number: '5101', polygon: square(0, 0) }],
+  });
+  const n = (
+    id: string,
+    kind: GraphNode['kind'],
+    building: string | undefined,
+    floor: string | undefined,
+    x: number,
+    y: number,
+    extra: Partial<GraphNode> = {},
+  ): GraphNode => ({
+    id,
+    kind,
+    ...(building ? { building } : {}),
+    ...(floor ? { floor } : {}),
+    x,
+    y,
+    ...extra,
+  });
+  const walk = (from: string, to: string): GraphEdge => ({ from, to, kind: 'walk' });
+  const nodes: GraphNode[] = [
+    // 5号館 3階: 廊下の西から 5301・5302・トイレの扉、東に階段、さらに東にエレベーター
+    n('5-3-c1', 'corridor', '5', '3', 5, 15),
+    n('5-3-c2', 'corridor', '5', '3', 15, 15),
+    n('5-3-c3', 'corridor', '5', '3', 25, 15),
+    n('5-3-c4', 'corridor', '5', '3', 60, 15),
+    n('5-3-c5', 'corridor', '5', '3', 90, 15),
+    n('5-3-d-5301', 'door', '5', '3', 5, 10, { room: '5301' }),
+    n('5-3-d-5302', 'door', '5', '3', 15, 10, { room: '5302' }),
+    n('5-3-d-wc', 'door', '5', '3', 25, 10, { room: '5-3-wc' }),
+    n('5-3-s', 'stairs', '5', '3', 60, 20, { shaft: '5-st', name: '東階段' }),
+    n('5-3-ev', 'elevator', '5', '3', 90, 20, { shaft: '5-ev', name: 'エレベーター' }),
+    // 5号館 1階
+    n('5-1-c1', 'corridor', '5', '1', 5, 15),
+    n('5-1-c4', 'corridor', '5', '1', 60, 15),
+    n('5-1-c5', 'corridor', '5', '1', 90, 15),
+    n('5-1-d-5101', 'door', '5', '1', 5, 10, { room: '5101' }),
+    n('5-1-s', 'stairs', '5', '1', 60, 20, { shaft: '5-st', name: '東階段' }),
+    n('5-1-ev', 'elevator', '5', '1', 90, 20, { shaft: '5-ev', name: 'エレベーター' }),
+    n('5-1-en', 'entrance', '5', '1', 60, 50, { campus: [20, 30], name: '南口', estimated: true }),
+    // 8号館 1階
+    n('8-1-c1', 'corridor', '8', '1', 5, 15),
+    n('8-1-c2', 'corridor', '8', '1', 15, 15),
+    n('8-1-c3', 'corridor', '8', '1', 25, 15),
+    n('8-1-d-8101', 'door', '8', '1', 5, 10, { room: '8101' }),
+    n('8-1-d-8103', 'door', '8', '1', 15, 10, { room: '8103' }),
+    n('8-1-d-lect', 'door', '8', '1', 25, 10, { room: '8-1-lecturers' }),
+    n('8-1-en', 'entrance', '8', '1', 15, 50, { campus: [55, 30], name: '北口' }),
+    // 屋外と、図のない 1号館の入口
+    n('o-1', 'outdoor', undefined, undefined, 40, 40),
+    n('1-en', 'entrance', '1', undefined, 20, 45, { name: '入口' }),
+  ];
+  const edges: GraphEdge[] = [
+    walk('5-3-c1', '5-3-c2'),
+    walk('5-3-c2', '5-3-c3'),
+    walk('5-3-c3', '5-3-c4'),
+    walk('5-3-c4', '5-3-c5'),
+    walk('5-3-d-5301', '5-3-c1'),
+    walk('5-3-d-5302', '5-3-c2'),
+    walk('5-3-d-wc', '5-3-c3'),
+    walk('5-3-s', '5-3-c4'),
+    walk('5-3-ev', '5-3-c5'),
+    walk('5-1-c1', '5-1-c4'),
+    walk('5-1-c4', '5-1-c5'),
+    walk('5-1-d-5101', '5-1-c1'),
+    walk('5-1-s', '5-1-c4'),
+    walk('5-1-ev', '5-1-c5'),
+    walk('5-1-en', '5-1-c4'),
+    walk('8-1-c1', '8-1-c2'),
+    walk('8-1-c2', '8-1-c3'),
+    walk('8-1-d-8101', '8-1-c1'),
+    walk('8-1-d-8103', '8-1-c2'),
+    walk('8-1-d-lect', '8-1-c3'),
+    walk('8-1-en', '8-1-c2'),
+    { from: '5-3-s', to: '5-1-s', kind: 'stairs' },
+    { from: '5-3-ev', to: '5-1-ev', kind: 'elevator' },
+    { from: '5-1-en', to: 'o-1', kind: 'outdoor' },
+    { from: 'o-1', to: '8-1-en', kind: 'outdoor' },
+    { from: 'o-1', to: '1-en', kind: 'outdoor' },
+  ];
+  return { campus, details, graph: { nodes, edges } };
 }

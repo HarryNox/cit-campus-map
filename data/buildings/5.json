@@ -7,6 +7,7 @@
     {
       "id": "1",
       "image": { "src": "floors/5-1.webp", "width": 1285, "height": 727 },
+      "metersPerPixel": 0.065,
       "rooms": [
         {
           "id": "5101",
@@ -130,6 +131,7 @@
     {
       "id": "2",
       "image": { "src": "floors/5-2.webp", "width": 1231, "height": 763 },
+      "metersPerPixel": 0.068,
       "rooms": [
         {
           "id": "5201",
@@ -275,6 +277,7 @@
     {
       "id": "3",
       "image": { "src": "floors/5-3.webp", "width": 1285, "height": 799 },
+      "metersPerPixel": 0.067,
       "rooms": [
         {
           "id": "5301",

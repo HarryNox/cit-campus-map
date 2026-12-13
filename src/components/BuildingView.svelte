@@ -15,9 +15,22 @@
     onback: () => void;
     onfloor: (floorId: string) => void;
     onroom: (roomId: string | undefined) => void;
+    /** 経路の出発地・目的地にする(部屋 ID か "b:建物ID") */
+    onroutefrom: (endpoint: string) => void;
+    onrouteto: (endpoint: string) => void;
   }
 
-  let { building, floorId, roomId, focusTarget, onback, onfloor, onroom }: Props = $props();
+  let {
+    building,
+    floorId,
+    roomId,
+    focusTarget,
+    onback,
+    onfloor,
+    onroom,
+    onroutefrom,
+    onrouteto,
+  }: Props = $props();
 
   const detail = $derived(buildingDetails.get(building.id));
   const floorRef = $derived(building.floors.find((f) => f.id === floorId) ?? building.floors[0]);
@@ -41,6 +54,14 @@
     <h2 id="building-title">{building.name}</h2>
     {#if building.description}<span class="desc">{building.description}</span>{/if}
   </div>
+
+  {#if !detail}
+    <div class="to-building">
+      <button type="button" onclick={() => onrouteto(`b:${building.id}`)}>
+        {building.name}の入口までの経路
+      </button>
+    </div>
+  {/if}
 
   {#if building.floors.length === 0}
     <p class="empty">この建物の階の情報はまだありません。</p>
@@ -83,6 +104,10 @@
           {#if room.number}<strong class="number">{room.number}</strong>{/if}
           {#if room.name}<span class="name">{room.name}</span>{/if}
           <div class="where">{building.name} {floorRef.label}</div>
+        </div>
+        <div class="route-buttons">
+          <button type="button" onclick={() => onroutefrom(room.id)}>ここから</button>
+          <button type="button" class="primary" onclick={() => onrouteto(room.id)}>ここへ</button>
         </div>
         <button
           type="button"
@@ -212,7 +237,49 @@
     color: #555;
   }
 
+  .room-info > div:first-child {
+    min-width: 0;
+  }
+
+  .route-buttons {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+  }
+
+  .route-buttons button {
+    padding: 8px 10px;
+    border: 1px solid #1f5fa8;
+    border-radius: 8px;
+    background: #fff;
+    color: #1f5fa8;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .route-buttons .primary {
+    background: #1f5fa8;
+    color: #fff;
+  }
+
+  .to-building {
+    padding: 0 8px 6px;
+    background: #fff;
+  }
+
+  .to-building button {
+    padding: 6px 12px;
+    border: 1px solid #1f5fa8;
+    border-radius: 6px;
+    background: #fff;
+    color: #1f5fa8;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
   .close {
+    flex: none;
     width: 40px;
     height: 40px;
     border: 1px solid #ccc;
