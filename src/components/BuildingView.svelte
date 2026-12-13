@@ -1,6 +1,7 @@
 <!-- 建物の画面。階のタブ、フロア図、選んだ部屋の情報を表示する -->
 <script lang="ts">
   import { buildingDetails, sourceCaption, sourcesOf } from '../lib/data.ts';
+  import { shownFloor } from '../lib/floors.ts';
   import { boundingBox } from '../lib/geometry.ts';
   import type { CampusBuilding, Room } from '../lib/types.ts';
   import FloorMap from './FloorMap.svelte';
@@ -33,7 +34,7 @@
   }: Props = $props();
 
   const detail = $derived(buildingDetails.get(building.id));
-  const floorRef = $derived(building.floors.find((f) => f.id === floorId) ?? building.floors[0]);
+  const floorRef = $derived(shownFloor(building, detail, floorId));
   const floor = $derived(floorRef && detail?.floors.find((f) => f.id === floorRef.id));
   const room = $derived(floor?.rooms.find((r) => r.id === roomId));
   const focus: FocusRequest | null = $derived(
@@ -138,6 +139,7 @@
 
   .bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 8px;
     padding: 6px 8px;
@@ -145,6 +147,7 @@
   }
 
   .back {
+    flex: none;
     border: 1px solid #bbb;
     background: #fff;
     border-radius: 6px;
@@ -154,16 +157,17 @@
   }
 
   h2 {
+    flex: none;
     margin: 0;
     font-size: 1.125rem;
   }
 
+  /* 狭い画面では建物名の下の行へ送り、途中で切らずに全文を出す */
   .desc {
+    flex: 1 1 14em;
+    min-width: 0;
     font-size: 0.8rem;
     color: #555;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .tabs {
