@@ -2756,6 +2756,8 @@
     { "id": "o-seimon", "kind": "outdoor", "x": 58.1, "y": 69.6, "name": "正門" },
     { "id": "o-guard", "kind": "outdoor", "x": 72.8, "y": 86.6 },
     { "id": "o-n1000", "kind": "outdoor", "x": 126.6, "y": 90.4 },
+    { "id": "o-n1085", "kind": "outdoor", "x": 141, "y": 90.9 },
+    { "id": "o-w1085", "kind": "outdoor", "x": 142.2, "y": 130.7 },
     { "id": "o-n1320", "kind": "outdoor", "x": 188.1, "y": 92.6 },
     { "id": "o-n1890", "kind": "outdoor", "x": 297.8, "y": 96.4 },
     { "id": "o-w1000", "kind": "outdoor", "x": 84.5, "y": 127.5 },
@@ -3523,7 +3525,29 @@
     { "from": "7-1-en-sw", "to": "o-7w", "kind": "outdoor" },
     { "from": "7-1-en-ne", "to": "o-e1620", "kind": "outdoor" },
     { "from": "7-1-en-se", "to": "o-e1620", "kind": "outdoor" },
-    { "from": "o-n1000", "to": "o-n1130", "kind": "outdoor" },
+    { "from": "o-n1000", "to": "o-n1085", "kind": "outdoor" },
+    { "from": "o-n1085", "to": "o-n1130", "kind": "outdoor" },
+    {
+      "from": "o-n1085",
+      "to": "o-w1085",
+      "kind": "outdoor",
+      "estimated": true,
+      "note": "公式MAPで 1号館と 3号館・2号館のあいだに、北側の道から 5号館側へ抜ける道が描かれている(通れるかは未確認)"
+    },
+    {
+      "from": "o-w1085",
+      "to": "o-nb1150",
+      "kind": "outdoor",
+      "estimated": true,
+      "note": "公式MAPで 1号館と 3号館・2号館のあいだに、北側の道から 5号館側へ抜ける道が描かれている(通れるかは未確認)"
+    },
+    {
+      "from": "3-1-en-west",
+      "to": "o-w1085",
+      "kind": "outdoor",
+      "estimated": true,
+      "note": "西口は、1号館とのあいだの道に面しているとみた(公式MAPで西端の近くにスロープがある)"
+    },
     { "from": "o-n1130", "to": "o-n1320", "kind": "outdoor" },
     { "from": "11-1-en-north", "to": "o-11nw", "kind": "outdoor" },
     {
