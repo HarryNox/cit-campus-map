@@ -1,0 +1,114 @@
+<!-- 出典とデータの確認日、このサイトについての説明 -->
+<script lang="ts">
+  import { buildingDetails, campus, findBuilding } from '../lib/data.ts';
+
+  interface Props {
+    onclose: () => void;
+  }
+
+  let { onclose }: Props = $props();
+
+  let dialog: HTMLDialogElement | undefined = $state();
+
+  $effect(() => {
+    dialog?.showModal();
+  });
+
+  const details = [...buildingDetails.values()].map((d) => ({
+    name: findBuilding(d.building)?.name ?? d.building,
+    detail: d,
+  }));
+</script>
+
+<dialog bind:this={dialog} {onclose} aria-labelledby="about-title">
+  <h2 id="about-title">このサイトについて</h2>
+  <p>
+    千葉工業大学 新習志野キャンパスの建物と教室の場所を調べるための、個人が作成した<strong>
+      非公式
+    </strong>のサイトです。大学が運営するものではありません。図やデータは公式資料を加工したもので、誤りや古い情報を含むことがあります。正確な情報は大学の案内を確認してください。
+  </p>
+
+  <h3>出典</h3>
+  <ul>
+    {#each campus.sources as source (source.id)}
+      <li>
+        {#if source.url}
+          <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a>
+        {:else}
+          {source.title}
+        {/if}
+        （{source.publisher}{source.license ? `、${source.license}` : ''}）
+        {#if source.note}<br /><span class="note">{source.note}</span>{/if}
+      </li>
+    {/each}
+  </ul>
+
+  <h3>データの最終確認日</h3>
+  <ul>
+    <li>
+      全体図・建物の一覧: {campus.lastVerified}<br /><span class="note">
+        {campus.verificationNote}
+      </span>
+    </li>
+    {#each details as { name, detail } (detail.building)}
+      <li>
+        {name}のフロア図・部屋: {detail.lastVerified}<br /><span class="note">
+          {detail.verificationNote}
+        </span>
+      </li>
+    {/each}
+  </ul>
+
+  <form method="dialog">
+    <button type="submit">閉じる</button>
+  </form>
+</dialog>
+
+<style>
+  dialog {
+    width: min(92vw, 560px);
+    max-height: 85vh;
+    padding: 16px 18px;
+    border: none;
+    border-radius: 12px;
+    font-size: 0.9rem;
+    line-height: 1.7;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 40%);
+  }
+
+  h2 {
+    margin: 0 0 8px;
+    font-size: 1.1rem;
+  }
+
+  h3 {
+    margin: 14px 0 4px;
+    font-size: 0.95rem;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 1.2em;
+  }
+
+  .note {
+    color: #555;
+    font-size: 0.8rem;
+  }
+
+  form {
+    margin-top: 16px;
+    text-align: right;
+  }
+
+  form button {
+    padding: 8px 18px;
+    border: 1px solid #888;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+  }
+</style>

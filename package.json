@@ -13,7 +13,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p tsconfig.node.json",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "validate": "node scripts/validate-data.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

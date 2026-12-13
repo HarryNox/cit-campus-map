@@ -19,6 +19,13 @@ export default defineConfig(
     },
   },
   {
+    // Node で実行するスクリプト
+    files: ['scripts/**/*.ts'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
     files: ['**/*.svelte', '**/*.svelte.ts'],
     languageOptions: {
       parserOptions: {

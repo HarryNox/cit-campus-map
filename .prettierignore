@@ -5,3 +5,6 @@ package-lock.json
 
 # 文書は手で整形する(日本語の表は Prettier の列揃えが読みづらくなる)
 *.md
+
+# 地図データは src/lib/json-format.ts の形式で書き出す(座標を 1 行にまとめるため)
+data/**/*.json

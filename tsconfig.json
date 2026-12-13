@@ -8,6 +8,8 @@
     "types": ["svelte", "vite/client"],
     "strict": true,
     "noEmit": true,
+    // src/lib の一部は Node から直接読み込む(scripts/)ため、拡張子付きの import を許可する
+    "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
