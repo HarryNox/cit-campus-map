@@ -237,3 +237,88 @@ export function makeRoutingFixture(): {
   ];
   return { campus, details, graph: { nodes, edges } };
 }
+
+/**
+ * 図のない階をはさむ縦の接続のテスト用。1号館を 3 階建てにし、図のない 1階の入口(1-en)から、
+ * 図のある 2階の階段・エレベーターへ推定の縦のエッジで上がれるようにする。3階に 1301 がある
+ */
+export function addUpperFloorsToBuilding1(fixture: ReturnType<typeof makeRoutingFixture>): void {
+  const building = fixture.campus.buildings.find((b) => b.id === '1')!;
+  building.floors = [
+    { id: '1', label: '1階' },
+    { id: '2', label: '2階' },
+    { id: '3', label: '3階' },
+  ];
+  const floor = (id: string, rooms: BuildingDetail['floors'][number]['rooms']) => ({
+    id,
+    width: 100,
+    height: 100,
+    metersPerPixel: 0.1,
+    shapes: shapes5(),
+    rooms,
+  });
+  fixture.details.push({
+    building: '1',
+    lastVerified: '2026-12-13',
+    verificationNote: 'テスト',
+    sources: ['plans'],
+    floors: [floor('2', []), floor('3', [{ id: '1301', number: '1301', polygon: square(0, 0) }])],
+  });
+  const note = '1階の図がないため、入口から階段・EV で上がるとみた';
+  fixture.graph.nodes.push(
+    { id: '1-2-c', kind: 'corridor', building: '1', floor: '2', x: 60, y: 15 },
+    {
+      id: '1-2-s',
+      kind: 'stairs',
+      building: '1',
+      floor: '2',
+      x: 60,
+      y: 20,
+      shaft: '1-st',
+      name: '東階段',
+    },
+    {
+      id: '1-2-ev',
+      kind: 'elevator',
+      building: '1',
+      floor: '2',
+      x: 90,
+      y: 20,
+      shaft: '1-ev',
+      name: 'エレベーター',
+    },
+    { id: '1-3-c', kind: 'corridor', building: '1', floor: '3', x: 60, y: 15 },
+    { id: '1-3-d-1301', kind: 'door', building: '1', floor: '3', x: 5, y: 10, room: '1301' },
+    {
+      id: '1-3-s',
+      kind: 'stairs',
+      building: '1',
+      floor: '3',
+      x: 60,
+      y: 20,
+      shaft: '1-st',
+      name: '東階段',
+    },
+    {
+      id: '1-3-ev',
+      kind: 'elevator',
+      building: '1',
+      floor: '3',
+      x: 90,
+      y: 20,
+      shaft: '1-ev',
+      name: 'エレベーター',
+    },
+  );
+  fixture.graph.edges.push(
+    { from: '1-2-s', to: '1-2-c', kind: 'walk' },
+    { from: '1-2-ev', to: '1-2-c', kind: 'walk' },
+    { from: '1-3-s', to: '1-3-c', kind: 'walk' },
+    { from: '1-3-ev', to: '1-3-c', kind: 'walk' },
+    { from: '1-3-d-1301', to: '1-3-c', kind: 'walk' },
+    { from: '1-2-s', to: '1-3-s', kind: 'stairs' },
+    { from: '1-2-ev', to: '1-3-ev', kind: 'elevator' },
+    { from: '1-en', to: '1-2-s', kind: 'stairs', estimated: true, note },
+    { from: '1-en', to: '1-2-ev', kind: 'elevator', estimated: true, note },
+  );
+}

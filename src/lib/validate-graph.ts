@@ -160,6 +160,8 @@ export function validateGraph(
   const degree = new Map<string, number>();
   const pairs = new Set<string>();
   const shaftLinks = new Set<string>();
+  /** 図のない階をはさむ縦の接続(図のない建物の入口と、図のある階の階段・EV)。縦穴の検証で使う */
+  const groundLinks: { where: string; vertical: GraphNode }[] = [];
   graph.edges.forEach((edge: GraphEdge, i) => {
     const where = `graph.json edges[${i}](${edge.from} - ${edge.to})`;
     if (!EDGE_KINDS.has(edge.kind)) error(where, `kind "${edge.kind}" は使えません`);
@@ -197,7 +199,25 @@ export function validateGraph(
         error(where, 'outdoor は屋外のノードか入口どうしを結びます');
       }
     } else if (edge.kind === 'stairs' || edge.kind === 'elevator') {
-      if (a.kind !== edge.kind || b.kind !== edge.kind) {
+      const entrance = [a, b].find((n) => n.kind === 'entrance' && n.floor === undefined);
+      const vertical = entrance === a ? b : a;
+      if (entrance) {
+        // 図のない階をはさむ縦の接続: 図のない階(1階など)の入口から、図のある上の階の階段・EV へ
+        if (vertical.kind !== edge.kind || vertical.floor === undefined) {
+          error(
+            where,
+            `${edge.kind} のエッジは ${edge.kind} のノードと、図のない建物の入口を結びます`,
+          );
+        } else if (vertical.building !== entrance.building) {
+          error(where, '別の建物の入口と結んでいます');
+        } else if (!edge.estimated || !edge.note) {
+          error(where, '図のない階をはさむ縦の接続には estimated: true と note(根拠)が必要です');
+        } else if (floorIndex(vertical.building!, vertical.floor) <= 0) {
+          error(where, '入口と同じ階の階段・EV とは walk で結んでください');
+        } else {
+          groundLinks.push({ where, vertical });
+        }
+      } else if (a.kind !== edge.kind || b.kind !== edge.kind) {
         error(where, `${edge.kind} のエッジは ${edge.kind} のノードどうしを結びます`);
       } else if (a.shaft !== b.shaft || a.building !== b.building) {
         error(where, `別の縦穴(${a.shaft} と ${b.shaft})を結んでいます`);
@@ -255,6 +275,15 @@ export function validateGraph(
       ) {
         error(where, `${lower.floor}階と ${upper.floor}階が結ばれていません`);
       }
+    }
+  }
+
+  // 図のない階をはさむ縦の接続は、縦穴の最も下の階のノードから出す(途中の階から入口へ飛ばない)
+  for (const { where, vertical } of groundLinks) {
+    const members = shafts.get(vertical.shaft ?? '') ?? [];
+    const index = floorIndex(vertical.building!, vertical.floor!);
+    if (members.some((n) => floorIndex(n.building!, n.floor ?? '') < index)) {
+      error(where, `縦穴 "${vertical.shaft}" の最も下の階のノードと結んでください`);
     }
   }
 

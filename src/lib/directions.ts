@@ -9,6 +9,8 @@ export interface PlaceNames {
   floor(building: string, floor: string): string;
   /** 下の階から数えた順番。分からなければ -1 */
   floorIndex(building: string, floor: string): number;
+  /** 最も下の階の ID(図のない建物の入口がある階とみなす)。階構成がなければ "" */
+  lowestFloor(building: string): string;
   room(id: string): { label: string; building: string; floor: string } | undefined;
   /** 入口ノードの表示名(例: "5号館 北西口")。入口でなければ undefined */
   entrance(nodeId: string): string | undefined;
@@ -45,6 +47,7 @@ export function placeNames(
     hasBuilding: (id) => buildings.has(id),
     floor: (b, f) => buildings.get(b)?.floors.find((x) => x.id === f)?.label ?? `${f}階`,
     floorIndex: (b, f) => buildings.get(b)?.floors.findIndex((x) => x.id === f) ?? -1,
+    lowestFloor: (b) => buildings.get(b)?.floors[0]?.id ?? '',
     room: (id) => rooms.get(id),
     entrance: (id) => entrances.get(id),
   };
@@ -88,6 +91,7 @@ export interface VerticalMove {
   kind: 'stairs' | 'elevator';
   building: string;
   name: string;
+  /** 図のない建物の入口(floor なし)から・へ移るときは "" */
   fromFloor: string;
   toFloor: string;
   /** この移動のあとに歩く区間の番号 */
@@ -135,16 +139,18 @@ export function splitLegs(
     const a = node(path.nodes[i]);
     const b = node(path.nodes[i + 1]);
     if (arc.edge.kind === 'stairs' || arc.edge.kind === 'elevator') {
-      // 同じ縦穴で続けて移動したときは 1 回の移動にまとめる
+      // 同じ縦穴で続けて移動したときは 1 回の移動にまとめる。
+      // 図のない階をはさむ移動では片方が建物の入口(floor なし)なので、名前は階段・EV の側から取る
+      const vertical = a.kind === arc.edge.kind ? a : b;
       if (pending) {
-        pending.toFloor = b.floor!;
+        pending.toFloor = b.floor ?? '';
       } else {
         pending = {
           kind: arc.edge.kind,
-          building: a.building!,
-          name: verticalName(a),
-          fromFloor: a.floor!,
-          toFloor: b.floor!,
+          building: vertical.building!,
+          name: verticalName(vertical),
+          fromFloor: a.floor ?? '',
+          toFloor: b.floor ?? '',
           nextLeg: -1,
         };
       }
@@ -214,10 +220,12 @@ export function describeRoute(
     const isLastLeg = i === legs.length - 1;
     const move = moves.find((m) => m.nextLeg === i);
     if (move) {
+      // "" は図のない建物の入口の階(最も下の階とみなす)
+      const fromFloor = move.fromFloor || names.lowestFloor(move.building);
+      const toFloor = move.toFloor || names.lowestFloor(move.building);
       const up =
-        names.floorIndex(move.building, move.toFloor) >
-        names.floorIndex(move.building, move.fromFloor);
-      const toLabel = names.floor(move.building, move.toFloor);
+        names.floorIndex(move.building, toFloor) > names.floorIndex(move.building, fromFloor);
+      const toLabel = names.floor(move.building, toFloor);
       steps.push({
         title: names.building(move.building),
         text: `${move.name}で ${toLabel}へ${up ? '上る' : '下りる'}`,
@@ -297,21 +305,49 @@ export function explainElevatorFailure(
 ): string[] {
   const reasons: string[] = [];
   const seen = new Set<string>();
-  const elevatorBuildings = new Set(
-    [...graph.nodes.values()].filter((n) => n.kind === 'elevator').map((n) => n.building),
-  );
+  // 縦穴ごとに、エレベーターで行き来できる階。図のない建物の入口(floor なし)は最も下の階とみなす
+  const shafts = new Map<string, { building: string; floors: Set<string> }>();
+  const addFloor = (node: GraphNode, floor: string) => {
+    if (!node.shaft || !node.building) return;
+    const entry = shafts.get(node.shaft) ?? { building: node.building, floors: new Set() };
+    entry.floors.add(floor);
+    shafts.set(node.shaft, entry);
+  };
+  for (const node of graph.nodes.values()) {
+    if (node.kind === 'elevator' && node.floor) addFloor(node, node.floor);
+  }
+  for (const arcs of graph.adjacency.values()) {
+    for (const arc of arcs) {
+      if (arc.edge.kind !== 'elevator') continue;
+      const a = graph.nodes.get(arc.edge.from);
+      const b = graph.nodes.get(arc.edge.to);
+      const elevator = a?.kind === 'elevator' ? a : b;
+      const other = elevator === a ? b : a;
+      if (elevator && other?.kind === 'entrance' && other.floor === undefined) {
+        addFloor(elevator, names.lowestFloor(other.building ?? ''));
+      }
+    }
+  }
+  const elevatorBuildings = new Set([...shafts.values()].map((s) => s.building));
+  const elevatorServes = (building: string, x: string, y: string) =>
+    [...shafts.values()].some((s) => s.building === building && s.floors.has(x) && s.floors.has(y));
   stairsPath.arcs.forEach((arc, i) => {
     const a = graph.nodes.get(stairsPath.nodes[i])!;
     const b = graph.nodes.get(stairsPath.nodes[i + 1])!;
-    if (arc.edge.kind === 'stairs' && a.building && a.floor && b.floor) {
-      const key = `stairs:${a.building}`;
+    const building = a.building ?? b.building;
+    if (arc.edge.kind === 'stairs' && building) {
+      const fromFloor = a.floor ?? names.lowestFloor(building);
+      const toFloor = b.floor ?? names.lowestFloor(building);
+      // その建物のエレベーターで同じ階のあいだを移動できるなら、行けない理由はほかの場所にある
+      if (elevatorServes(building, fromFloor, toFloor)) return;
+      const key = `stairs:${building}`;
       if (seen.has(key)) return;
       seen.add(key);
-      const building = names.building(a.building);
+      const name = names.building(building);
       reasons.push(
-        elevatorBuildings.has(a.building)
-          ? `${building}のエレベーターでは、この経路で必要な階（${names.floor(a.building, a.floor)}・${names.floor(a.building, b.floor)}）のあいだを移動できません。`
-          : `${building}にはエレベーターの情報がありません（資料で確認できていません）。階の移動に階段が必要です。`,
+        elevatorBuildings.has(building)
+          ? `${name}のエレベーターでは、この経路で必要な階（${names.floor(building, fromFloor)}・${names.floor(building, toFloor)}）のあいだを移動できません。`
+          : `${name}にはエレベーターの情報がありません（資料で確認できていません）。階の移動に階段が必要です。`,
       );
     } else if (arc.edge.steps) {
       const key = `steps:${a.id}:${b.id}`;

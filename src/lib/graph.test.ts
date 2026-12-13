@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeRoute, explainElevatorFailure, placeNames } from './directions.ts';
-import { makeRoutingFixture } from './fixtures.test-helper.ts';
+import { addUpperFloorsToBuilding1, makeRoutingFixture } from './fixtures.test-helper.ts';
 import {
   buildRouteGraph,
   estimateMinutes,
@@ -14,8 +14,9 @@ import type { RouteGraphData } from './types.ts';
 
 const room = (id: string): Endpoint => ({ kind: 'room', room: id });
 
-function setup(edit: (graph: RouteGraphData) => void = () => {}) {
+function setup(edit: (graph: RouteGraphData) => void = () => {}, upperFloors = false) {
   const fixture = makeRoutingFixture();
+  if (upperFloors) addUpperFloorsToBuilding1(fixture);
   edit(fixture.graph);
   const graph = buildRouteGraph(fixture.graph, fixture.campus, fixture.details);
   const names = placeNames(fixture.campus, fixture.details, fixture.graph);
@@ -247,5 +248,51 @@ describe('endpoint', () => {
   it('所要時間は 1 分以上', () => {
     expect(estimateMinutes(0)).toBe(1);
     expect(estimateMinutes(140)).toBe(2);
+  });
+});
+
+describe('図のない階をはさむ縦の接続', () => {
+  it('図のない建物の入口から、図のある上の階へ階段で上がる', () => {
+    const { route, graph, names } = setup(undefined, true);
+    const result = route(room('8101'), room('1301'));
+    if (!result.ok) throw new Error('経路が出ない');
+    const d = describeRoute(graph, result.path, room('8101'), room('1301'), names);
+    expect(d.summary).toBe('8号館1階 8101 → 北口 → 屋外 → 1号館 入口 → 東階段で3階へ → 1301');
+    expect(d.steps.map((s) => [s.title, s.text])).toContainEqual(['1号館', '東階段で 3階へ上る']);
+    expect(d.steps[d.steps.length - 1].title).toBe('1号館 3階');
+    expect(d.steps[d.steps.length - 1].text).toContain('1301 に着く');
+    // 入口(最も下の階とみなす)から図のある 2階まで 1 階分
+    const arc = result.path.arcs.find((a) => a.edge.from === '1-en')!;
+    expect(arc.cost).toBe(20);
+  });
+
+  it('エレベーターモードでは EV で上がり、下りるときは 1階へ', () => {
+    const { route, graph, names } = setup(undefined, true);
+    const result = route(room('1301'), room('8101'), 'elevator');
+    if (!result.ok) throw new Error('経路が出ない');
+    const d = describeRoute(graph, result.path, room('1301'), room('8101'), names);
+    expect(d.steps.map((s) => [s.title, s.text])).toContainEqual([
+      '1号館',
+      'エレベーターで 1階へ下りる',
+    ]);
+    expect(d.steps.find((s) => s.title === '屋外')?.text).toContain('1号館 入口から外に出て');
+  });
+
+  it('EV のある建物では、その階のあいだを EV で行けるなら行けない理由に挙げない', () => {
+    const { route, graph, names } = setup((g) => {
+      // 1号館だけエレベーターをなくす
+      g.nodes = g.nodes.filter((n) => !(n.building === '1' && n.kind === 'elevator'));
+      g.edges = g.edges.filter((e) => !e.from.startsWith('1-') || e.kind !== 'elevator');
+      g.edges = g.edges.filter((e) => e.from !== '1-2-ev' && e.to !== '1-2-ev');
+      g.edges = g.edges.filter((e) => e.from !== '1-3-ev' && e.to !== '1-3-ev');
+    }, true);
+    const result = route(room('5301'), room('1301'), 'elevator');
+    expect(result).toMatchObject({ ok: false, reason: 'elevator' });
+    if (result.ok || result.reason !== 'elevator') return;
+    // 階段モードの経路は 5号館でも階段を使うが、5号館は EV で同じ階のあいだを行ける
+    expect(result.stairsPath.arcs.some((a) => a.edge.from === '5-3-s')).toBe(true);
+    expect(explainElevatorFailure(graph, result.stairsPath, names)).toEqual([
+      expect.stringContaining('1号館にはエレベーターの情報がありません'),
+    ]);
   });
 });
