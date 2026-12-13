@@ -1786,6 +1786,194 @@
       "estimated": true,
       "note": "図の中央階段の昇り口の向きは確定できない。踏面のない側(踊り場)を出入口とみた"
     },
+    {
+      "id": "11-1-en-north",
+      "kind": "entrance",
+      "building": "11",
+      "floor": "1",
+      "x": 148,
+      "y": 52,
+      "campus": [161.5, 33.9],
+      "name": "北口",
+      "note": "図の北側の出入口(外の階段と両開きの扉)。全体図上の位置は輪郭との対応から求めた"
+    },
+    { "id": "11-1-c-hall", "kind": "corridor", "building": "11", "floor": "1", "x": 148, "y": 105 },
+    {
+      "id": "11-1-s-west",
+      "kind": "stairs",
+      "building": "11",
+      "floor": "1",
+      "x": 125,
+      "y": 145,
+      "shaft": "11-west",
+      "name": "階段"
+    },
+    {
+      "id": "11-1-d-enshu1",
+      "kind": "door",
+      "building": "11",
+      "floor": "1",
+      "x": 150,
+      "y": 163,
+      "room": "11-1-enshu1",
+      "estimated": true,
+      "note": "扉の位置は資料にない。出入口と階段のある区画に面した側に置いた"
+    },
+    {
+      "id": "11-2-s-west",
+      "kind": "stairs",
+      "building": "11",
+      "floor": "2",
+      "x": 125,
+      "y": 100,
+      "shaft": "11-west",
+      "name": "階段"
+    },
+    { "id": "11-2-c-lobby", "kind": "corridor", "building": "11", "floor": "2", "x": 150, "y": 80 },
+    {
+      "id": "11-2-d-enshu2",
+      "kind": "door",
+      "building": "11",
+      "floor": "2",
+      "x": 150,
+      "y": 115,
+      "room": "11-2-enshu2",
+      "estimated": true,
+      "note": "扉の位置は資料にない。階段の前の区画に面した側に置いた"
+    },
+    {
+      "id": "11-2-c-wc",
+      "kind": "corridor",
+      "building": "11",
+      "floor": "2",
+      "x": 125,
+      "y": 223,
+      "estimated": true,
+      "note": "トイレの前。図に廊下がなく、部屋の扉がこの区画に面しているので、区画の中を通るとみた"
+    },
+    {
+      "id": "11-2-d-wc-f",
+      "kind": "door",
+      "building": "11",
+      "floor": "2",
+      "x": 144,
+      "y": 211,
+      "room": "11-2-wc-f",
+      "estimated": true,
+      "note": "扉の位置は資料にない"
+    },
+    {
+      "id": "11-2-d-wc-m",
+      "kind": "door",
+      "building": "11",
+      "floor": "2",
+      "x": 144,
+      "y": 235,
+      "room": "11-2-wc-m",
+      "estimated": true,
+      "note": "扉の位置は資料にない"
+    },
+    {
+      "id": "11-3-s-west",
+      "kind": "stairs",
+      "building": "11",
+      "floor": "3",
+      "x": 92,
+      "y": 110,
+      "shaft": "11-west",
+      "name": "階段"
+    },
+    {
+      "id": "11-3-d-kosaku",
+      "kind": "door",
+      "building": "11",
+      "floor": "3",
+      "x": 98,
+      "y": 118,
+      "room": "11-3-kosaku",
+      "estimated": true,
+      "note": "図で階段の扉が工作フロアに開いている。工作フロアの入口とみた"
+    },
+    {
+      "id": "11-3-c-140",
+      "kind": "corridor",
+      "building": "11",
+      "floor": "3",
+      "x": 100,
+      "y": 140,
+      "estimated": true,
+      "note": "図に廊下がなく、部屋の扉がこの区画に面しているので、区画の中を通るとみた"
+    },
+    {
+      "id": "11-3-d-wc-f",
+      "kind": "door",
+      "building": "11",
+      "floor": "3",
+      "x": 83,
+      "y": 140,
+      "room": "11-3-wc-f"
+    },
+    {
+      "id": "11-3-c-182",
+      "kind": "corridor",
+      "building": "11",
+      "floor": "3",
+      "x": 100,
+      "y": 182,
+      "estimated": true,
+      "note": "図に廊下がなく、部屋の扉がこの区画に面しているので、区画の中を通るとみた"
+    },
+    {
+      "id": "11-3-d-wc-m",
+      "kind": "door",
+      "building": "11",
+      "floor": "3",
+      "x": 83,
+      "y": 182,
+      "room": "11-3-wc-m"
+    },
+    {
+      "id": "11-3-c-216",
+      "kind": "corridor",
+      "building": "11",
+      "floor": "3",
+      "x": 100,
+      "y": 216,
+      "estimated": true,
+      "note": "図に廊下がなく、部屋の扉がこの区画に面しているので、区画の中を通るとみた"
+    },
+    {
+      "id": "11-3-d-prep-n",
+      "kind": "door",
+      "building": "11",
+      "floor": "3",
+      "x": 83,
+      "y": 216,
+      "room": "11-3-prep-n",
+      "estimated": true,
+      "note": "扉の位置は資料にない(間仕切りが点線)"
+    },
+    {
+      "id": "11-3-c-275",
+      "kind": "corridor",
+      "building": "11",
+      "floor": "3",
+      "x": 100,
+      "y": 275,
+      "estimated": true,
+      "note": "図に廊下がなく、部屋の扉がこの区画に面しているので、区画の中を通るとみた"
+    },
+    {
+      "id": "11-3-d-prep-s",
+      "kind": "door",
+      "building": "11",
+      "floor": "3",
+      "x": 83,
+      "y": 275,
+      "room": "11-3-prep-s",
+      "estimated": true,
+      "note": "扉の位置は資料にない(間仕切りが点線)"
+    },
     { "id": "o-seimon", "kind": "outdoor", "x": 58.1, "y": 69.6, "name": "正門" },
     { "id": "o-guard", "kind": "outdoor", "x": 72.8, "y": 86.6 },
     { "id": "o-n1000", "kind": "outdoor", "x": 126.6, "y": 90.4 },
@@ -1816,6 +2004,8 @@
     { "id": "o-s1580", "kind": "outdoor", "x": 228.7, "y": 285.1 },
     { "id": "o-sb1475", "kind": "outdoor", "x": 205.5, "y": 228.8 },
     { "id": "o-7w", "kind": "outdoor", "x": 205, "y": 254.5 },
+    { "id": "o-11nw", "kind": "outdoor", "x": 150.5, "y": 33.5 },
+    { "id": "o-n1130", "kind": "outdoor", "x": 150.5, "y": 91.3 },
     {
       "id": "2-en-south",
       "kind": "entrance",
@@ -1865,16 +2055,6 @@
       "name": "入口",
       "estimated": true,
       "note": "公式MAPの建物の西側。出入口の位置は資料にない"
-    },
-    {
-      "id": "11-en-south",
-      "kind": "entrance",
-      "building": "11",
-      "x": 189,
-      "y": 70.4,
-      "name": "入口",
-      "estimated": true,
-      "note": "公式MAPの建物の南側。キャンパス北側の道からの通り抜けは未確認"
     },
     {
       "id": "12-en-southeast",
@@ -2278,9 +2458,57 @@
     { "from": "7-1-s-west", "to": "7-2-s-west", "kind": "stairs" },
     { "from": "7-1-s-center", "to": "7-2-s-center", "kind": "stairs" },
     { "from": "7-1-ev", "to": "7-2-ev", "kind": "elevator" },
+    { "from": "11-1-en-north", "to": "11-1-c-hall", "kind": "walk" },
+    { "from": "11-1-c-hall", "to": "11-1-s-west", "kind": "walk" },
+    { "from": "11-1-c-hall", "to": "11-1-d-enshu1", "kind": "walk" },
+    { "from": "11-2-s-west", "to": "11-2-c-lobby", "kind": "walk" },
+    { "from": "11-2-c-lobby", "to": "11-2-d-enshu2", "kind": "walk" },
+    {
+      "from": "11-2-c-lobby",
+      "to": "11-2-c-wc",
+      "kind": "walk",
+      "estimated": true,
+      "note": "トイレへは演習室2の区画の中を通るとみた(図に廊下がない)"
+    },
+    { "from": "11-2-c-wc", "to": "11-2-d-wc-f", "kind": "walk" },
+    { "from": "11-2-c-wc", "to": "11-2-d-wc-m", "kind": "walk" },
+    { "from": "11-3-s-west", "to": "11-3-d-kosaku", "kind": "walk" },
+    {
+      "from": "11-3-s-west",
+      "to": "11-3-c-140",
+      "kind": "walk",
+      "estimated": true,
+      "note": "工作フロアの中を通るとみた(図に廊下がない)"
+    },
+    { "from": "11-3-c-140", "to": "11-3-d-wc-f", "kind": "walk" },
+    {
+      "from": "11-3-c-140",
+      "to": "11-3-c-182",
+      "kind": "walk",
+      "estimated": true,
+      "note": "工作フロアの中を通るとみた(図に廊下がない)"
+    },
+    { "from": "11-3-c-182", "to": "11-3-d-wc-m", "kind": "walk" },
+    {
+      "from": "11-3-c-182",
+      "to": "11-3-c-216",
+      "kind": "walk",
+      "estimated": true,
+      "note": "工作フロアの中を通るとみた(図に廊下がない)"
+    },
+    { "from": "11-3-c-216", "to": "11-3-d-prep-n", "kind": "walk" },
+    {
+      "from": "11-3-c-216",
+      "to": "11-3-c-275",
+      "kind": "walk",
+      "estimated": true,
+      "note": "工作フロアの中を通るとみた(図に廊下がない)"
+    },
+    { "from": "11-3-c-275", "to": "11-3-d-prep-s", "kind": "walk" },
+    { "from": "11-1-s-west", "to": "11-2-s-west", "kind": "stairs" },
+    { "from": "11-2-s-west", "to": "11-3-s-west", "kind": "stairs" },
     { "from": "o-seimon", "to": "o-guard", "kind": "outdoor" },
     { "from": "o-guard", "to": "o-n1000", "kind": "outdoor" },
-    { "from": "o-n1000", "to": "o-n1320", "kind": "outdoor" },
     { "from": "o-n1320", "to": "o-n1890", "kind": "outdoor" },
     { "from": "o-guard", "to": "o-w1000", "kind": "outdoor" },
     { "from": "o-w1000", "to": "o-nb800", "kind": "outdoor" },
@@ -2314,7 +2542,6 @@
     { "from": "6-en-south", "to": "o-nb1690", "kind": "outdoor" },
     { "from": "9-en-west", "to": "o-mid1690", "kind": "outdoor" },
     { "from": "10-en-west", "to": "o-e1620", "kind": "outdoor" },
-    { "from": "11-en-south", "to": "o-n1320", "kind": "outdoor" },
     { "from": "12-en-southeast", "to": "o-nb800", "kind": "outdoor" },
     { "from": "13-dining-en-north", "to": "o-sb850", "kind": "outdoor" },
     { "from": "13-shop-en-east", "to": "o-plaza", "kind": "outdoor" },
@@ -2351,6 +2578,16 @@
     { "from": "7-1-en-nw", "to": "o-7w", "kind": "outdoor" },
     { "from": "7-1-en-sw", "to": "o-7w", "kind": "outdoor" },
     { "from": "7-1-en-ne", "to": "o-e1620", "kind": "outdoor" },
-    { "from": "7-1-en-se", "to": "o-e1620", "kind": "outdoor" }
+    { "from": "7-1-en-se", "to": "o-e1620", "kind": "outdoor" },
+    { "from": "o-n1000", "to": "o-n1130", "kind": "outdoor" },
+    { "from": "o-n1130", "to": "o-n1320", "kind": "outdoor" },
+    { "from": "11-1-en-north", "to": "o-11nw", "kind": "outdoor" },
+    {
+      "from": "o-11nw",
+      "to": "o-n1130",
+      "kind": "outdoor",
+      "estimated": true,
+      "note": "公式MAPで 11号館の敷地の南側の柵に切れ目がある。建物の西側を通って北口へ回るとみた(通れるかは未確認)"
+    }
   ]
 }
