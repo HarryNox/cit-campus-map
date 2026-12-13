@@ -3,6 +3,7 @@
   線の太さは拡大しても変わらないようにし、印と文字は図の大きさに合わせた unit で決める
 -->
 <script lang="ts">
+  import { textWidthEm } from '../lib/floor-label.ts';
   import { toSvgPoints } from '../lib/geometry.ts';
   import type { Point } from '../lib/types.ts';
 
@@ -11,6 +12,10 @@
     label: string;
     /** from = 出発地、to = 目的地、via = 階段や入口など途中の点 */
     kind: 'from' | 'to' | 'via';
+    /**
+     * 文字を置く向き(長さ 1)。省略時は上。部屋の扉の印では部屋の外へ向け、部屋番号に重ねない
+     */
+    direction?: Point;
   }
 
   interface Props {
@@ -19,19 +24,26 @@
     unit: number;
     start?: Marker;
     end?: Marker;
-    /** 部屋の中から扉までの点線 */
-    leads?: [Point, Point][];
   }
 
-  let { points, unit, start, end, leads = [] }: Props = $props();
+  let { points, unit, start, end }: Props = $props();
 
-  const markers = $derived([start, end].filter((m): m is Marker => m !== undefined));
+  const markers = $derived(
+    [start, end]
+      .filter((m): m is Marker => m !== undefined)
+      .map((m) => {
+        // 文字の中心を、印の円の外へ、文字の箱が円に触れない距離だけ離して置く
+        const [dx, dy] = m.direction ?? [0, -1];
+        const font = unit * 3;
+        const halfWidth = (textWidthEm(m.label) * font) / 2;
+        const halfHeight = font / 2;
+        const gap = unit * 1.3 + unit * 0.5 + Math.abs(dx) * halfWidth + Math.abs(dy) * halfHeight;
+        return { ...m, labelAt: [m.at[0] + dx * gap, m.at[1] + dy * gap] as Point, font };
+      }),
+  );
 </script>
 
 <g class="route" aria-hidden="true">
-  {#each leads as [a, b], i (i)}
-    <line class="lead" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
-  {/each}
   {#if points.length > 1}
     <polyline class="casing" points={toSvgPoints(points)} />
     <polyline class="line" points={toSvgPoints(points)} />
@@ -40,9 +52,9 @@
     <circle class="marker {marker.kind}" cx={marker.at[0]} cy={marker.at[1]} r={unit * 1.3} />
     <text
       class="marker-label {marker.kind}"
-      x={marker.at[0]}
-      y={marker.at[1] - unit * 2}
-      font-size={unit * 3}
+      x={marker.labelAt[0]}
+      y={marker.labelAt[1]}
+      font-size={marker.font}
       stroke-width={unit * 0.8}
     >
       {marker.label}
@@ -55,8 +67,7 @@
     pointer-events: none;
   }
 
-  polyline,
-  line {
+  polyline {
     fill: none;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -71,12 +82,6 @@
   .line {
     stroke: #1565c0;
     stroke-width: 5px;
-  }
-
-  .lead {
-    stroke: #1565c0;
-    stroke-width: 3px;
-    stroke-dasharray: 4 4;
   }
 
   .marker {
@@ -99,6 +104,7 @@
 
   .marker-label {
     text-anchor: middle;
+    dominant-baseline: central;
     font-weight: 700;
     paint-order: stroke;
     stroke: #fff;
