@@ -82,10 +82,13 @@ export function measureEdge(
     length = distance(pa, pb);
     base = length;
   } else {
-    if (a.building === undefined || a.floor === undefined || b.floor === undefined) {
-      return undefined;
-    }
-    const floors = Math.abs(floorIndex(a.building, a.floor) - floorIndex(a.building, b.floor));
+    // 片方が図のない建物の入口(floor なし)のときは、図のない階をはさむ縦の移動。入口は最も下の階にあるとみなす
+    const upper = a.floor !== undefined ? a : b;
+    const lower = upper === a ? b : a;
+    if (upper.building === undefined || upper.floor === undefined) return undefined;
+    if (lower.floor === undefined && lower.kind !== 'entrance') return undefined;
+    const from = lower.floor === undefined ? 0 : floorIndex(upper.building, lower.floor);
+    const floors = Math.abs(floorIndex(upper.building, upper.floor) - from);
     length = 0;
     base = floors * (edge.kind === 'stairs' ? STAIRS_COST_PER_FLOOR : ELEVATOR_COST_PER_FLOOR);
   }

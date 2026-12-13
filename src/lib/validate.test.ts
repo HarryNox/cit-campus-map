@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { makeCampus, makeDetails, makeRoutingFixture, square } from './fixtures.test-helper.ts';
+import {
+  addUpperFloorsToBuilding1,
+  makeCampus,
+  makeDetails,
+  makeRoutingFixture,
+  square,
+} from './fixtures.test-helper.ts';
 import type { BuildingDetail, Campus } from './types.ts';
 import { polygonProblems, validateData } from './validate.ts';
 
@@ -238,6 +244,37 @@ describe('validateData(経路網)', () => {
       graph.nodes.find((n) => n.id === '5-1-s')!.shaft = 'other';
     });
     expect(mixed.errors.some((e) => e.includes('別の縦穴'))).toBe(true);
+  });
+
+  it('図のない階をはさむ縦の接続: 推定の印と根拠、同じ建物、縦穴の最も下の階', () => {
+    expect(runGraph(addUpperFloorsToBuilding1)).toEqual({ errors: [], warnings: [] });
+
+    const noNote = runGraph((f) => {
+      addUpperFloorsToBuilding1(f);
+      const e = f.graph.edges.find((x) => x.from === '1-en' && x.kind === 'stairs')!;
+      delete e.estimated;
+    });
+    expect(noNote.errors.some((e) => e.includes('estimated: true と note(根拠)が必要'))).toBe(true);
+
+    const upper = runGraph((f) => {
+      addUpperFloorsToBuilding1(f);
+      f.graph.edges.find((x) => x.from === '1-en' && x.kind === 'stairs')!.to = '1-3-s';
+    });
+    expect(upper.errors.some((e) => e.includes('最も下の階のノードと結んでください'))).toBe(true);
+
+    const other = runGraph((f) => {
+      addUpperFloorsToBuilding1(f);
+      f.graph.edges.push({ from: '1-en', to: '5-3-s', kind: 'stairs', estimated: true, note: 'x' });
+    });
+    expect(other.errors.some((e) => e.includes('別の建物の入口と結んでいます'))).toBe(true);
+
+    // 階段の縦のエッジで、図のない入口でないノード(屋外)と結ぶのは従来どおりエラー
+    const outdoor = runGraph(({ graph }) => {
+      graph.edges.push({ from: 'o-1', to: '5-1-s', kind: 'stairs' });
+    });
+    expect(
+      outdoor.errors.some((e) => e.includes('stairs のエッジは stairs のノードどうしを結びます')),
+    ).toBe(true);
   });
 
   it('参照切れ: ないノード・ない部屋・ない階、階をまたぐ walk', () => {
