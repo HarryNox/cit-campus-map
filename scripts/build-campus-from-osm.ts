@@ -212,6 +212,13 @@ const campus: Campus = {
       publisher: '千葉工業大学',
       note: '2025年3月作成と推定。フロア図はこの資料をもとに作図(画像は掲載していない)',
     },
+    {
+      id: 'cit-library-map',
+      title: '新習志野図書館 館内図',
+      publisher: '千葉工業大学',
+      note: '6号館(図書館)のフロア図はこの館内図をもとに作図(画像は掲載していない)。作成年は不明で、2階の図は古い可能性がある',
+      url: 'https://chibatech.ac.jp/about/library/shinnarashino.html',
+    },
   ],
   map: {
     width: round(maxX - minX + MARGIN * 2),
