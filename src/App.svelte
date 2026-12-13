@@ -4,6 +4,7 @@
   import CampusMap from './components/CampusMap.svelte';
   import RouteView, { type RouteState } from './components/RouteView.svelte';
   import SearchBox from './components/SearchBox.svelte';
+  import UpdateNotice from './components/UpdateNotice.svelte';
   import { campus, findBuilding, names } from './lib/data.ts';
   import { describeEndpoint } from './lib/directions.ts';
   import { parseEndpoint } from './lib/graph.ts';
@@ -100,6 +101,8 @@
     </div>
     <SearchBox onopenroom={openRoom} onopenbuilding={openBuilding} />
   </header>
+
+  <UpdateNotice />
 
   {#if route.view !== 'route' && (routeDraft.from || routeDraft.to)}
     <div class="draft" role="status">
