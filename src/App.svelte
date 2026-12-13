@@ -11,7 +11,7 @@
   import { formatRoute, parseRoute, type Route } from './lib/route.ts';
   import type { RoomEntry } from './lib/search.ts';
   import type { CampusBuilding } from './lib/types.ts';
-  import { SITE_TITLE } from './lib/site';
+  import { pageTitle, SITE_TITLE } from './lib/site';
 
   const initialRoute = parseRoute(location.hash);
   let route: Route = $state(initialRoute);
@@ -30,6 +30,11 @@
   );
   $effect(() => {
     if (route.view === 'route') routeDraft = { from: route.from, to: route.to, mode: route.mode };
+  });
+
+  // 共有したときの題名や履歴に出るよう、画面ごとにタイトルを変える
+  $effect(() => {
+    document.title = pageTitle(route, names);
   });
 
   const building = $derived(route.view === 'building' ? findBuilding(route.building) : undefined);

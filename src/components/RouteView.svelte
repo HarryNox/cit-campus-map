@@ -258,7 +258,7 @@
     const url = location.href;
     try {
       if (navigator.share) {
-        await navigator.share({ title: '経路', url });
+        await navigator.share({ title: document.title, url });
         return;
       }
       await navigator.clipboard.writeText(url);
