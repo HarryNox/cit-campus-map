@@ -1,6 +1,6 @@
 // 最短経路を「階ごとの区間」と手順の文に変える
 import type { Arc, Endpoint, PathResult, RouteGraph } from './graph.ts';
-import type { BuildingDetail, Campus, GraphNode } from './types.ts';
+import type { BuildingDetail, Campus, GraphNode, RouteGraphData } from './types.ts';
 
 /** 建物・階・部屋の表示名を引く */
 export interface PlaceNames {
@@ -10,10 +10,24 @@ export interface PlaceNames {
   /** 下の階から数えた順番。分からなければ -1 */
   floorIndex(building: string, floor: string): number;
   room(id: string): { label: string; building: string; floor: string } | undefined;
+  /** 入口ノードの表示名(例: "5号館 北西口")。入口でなければ undefined */
+  entrance(nodeId: string): string | undefined;
 }
 
-export function placeNames(campus: Campus, details: Iterable<BuildingDetail>): PlaceNames {
+export function placeNames(
+  campus: Campus,
+  details: Iterable<BuildingDetail>,
+  graph: RouteGraphData = { nodes: [], edges: [] },
+): PlaceNames {
   const buildings = new Map(campus.buildings.map((b) => [b.id, b]));
+  const entrances = new Map(
+    graph.nodes
+      .filter((n) => n.kind === 'entrance')
+      .map((n) => {
+        const building = n.building ? (buildings.get(n.building)?.name ?? n.building) + ' ' : '';
+        return [n.id, building + (n.name ?? '入口')] as const;
+      }),
+  );
   const rooms = new Map<string, { label: string; building: string; floor: string }>();
   for (const detail of details) {
     for (const floor of detail.floors) {
@@ -32,6 +46,7 @@ export function placeNames(campus: Campus, details: Iterable<BuildingDetail>): P
     floor: (b, f) => buildings.get(b)?.floors.find((x) => x.id === f)?.label ?? `${f}階`,
     floorIndex: (b, f) => buildings.get(b)?.floors.findIndex((x) => x.id === f) ?? -1,
     room: (id) => rooms.get(id),
+    entrance: (id) => entrances.get(id),
   };
 }
 
@@ -40,6 +55,12 @@ export function describeEndpoint(
   endpoint: Endpoint,
   names: PlaceNames,
 ): { title: string; sub: string; known: boolean } {
+  if (endpoint.kind === 'here') {
+    const label = names.entrance(endpoint.node);
+    return label
+      ? { title: label, sub: '現在地に近い入口（推定）', known: true }
+      : { title: '現在地付近', sub: '見つかりません', known: false };
+  }
   if (endpoint.kind === 'building') {
     const known = names.hasBuilding(endpoint.building);
     return {
@@ -181,6 +202,8 @@ export function describeRoute(
     chain.push(
       info ? `${where(info.building, info.floor, '')} ${info.label}` : roomLabel(from.room),
     );
+  } else if (from.kind === 'here') {
+    chain.push(names.entrance(from.node) ?? '現在地付近');
   } else {
     chain.push(names.building(from.building));
   }
@@ -204,7 +227,13 @@ export function describeRoute(
     }
 
     if (leg.kind === 'outdoor') {
-      const start = first.kind === 'entrance' ? `${entranceLabel(first)}から外に出て、` : '';
+      // 現在地から始まる経路は、入口の前(建物の外)から歩き始める
+      const start =
+        first.kind !== 'entrance'
+          ? ''
+          : i === 0 && from.kind === 'here'
+            ? `${entranceLabel(first)}の前から、`
+            : `${entranceLabel(first)}から外に出て、`;
       const goal = last.kind === 'entrance' ? `${entranceLabel(last)}へ` : '目的地へ';
       const noIndoor = isLastLeg && last.kind === 'entrance' && last.floor === undefined;
       steps.push({
@@ -240,6 +269,10 @@ export function describeRoute(
   // 要約の最後
   if (to.kind === 'room') {
     chain.push(roomLabel(to.room));
+  } else if (to.kind === 'here') {
+    // 入れ替えで「現在地に近い入口」が目的地になったとき。屋外の区間で着いていれば入れてある
+    const label = names.entrance(to.node) ?? '現在地付近';
+    if (chain[chain.length - 1] !== label) chain.push(label);
   } else if (legs.length === 0 || chain[chain.length - 1] === '屋外') {
     chain.push(names.building(to.building));
   }

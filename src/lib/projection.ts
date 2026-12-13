@@ -31,3 +31,14 @@ export function lonLatToMap(lon: number, lat: number, projection: Projection): P
   const [x, y] = rotateLonLat(lon, lat, projection.origin, projection.rotationDeg);
   return [x + projection.offset[0], projection.offset[1] - y];
 }
+
+/** 全体図の座標(メートル)を緯度経度に戻す(lonLatToMap の逆)。テストと動作確認で使う */
+export function mapToLonLat([x, y]: Point, projection: Projection): { lat: number; lon: number } {
+  const rx = x - projection.offset[0];
+  const ry = projection.offset[1] - y;
+  const t = (projection.rotationDeg * Math.PI) / 180;
+  const east = rx * Math.cos(t) + ry * Math.sin(t);
+  const north = -rx * Math.sin(t) + ry * Math.cos(t);
+  const m = metersPerDegree(projection.origin.lat);
+  return { lat: projection.origin.lat + north / m.lat, lon: projection.origin.lon + east / m.lon };
+}

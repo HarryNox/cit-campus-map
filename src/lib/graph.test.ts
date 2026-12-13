@@ -18,7 +18,7 @@ function setup(edit: (graph: RouteGraphData) => void = () => {}) {
   const fixture = makeRoutingFixture();
   edit(fixture.graph);
   const graph = buildRouteGraph(fixture.graph, fixture.campus, fixture.details);
-  const names = placeNames(fixture.campus, fixture.details);
+  const names = placeNames(fixture.campus, fixture.details, fixture.graph);
   const route = (from: Endpoint, to: Endpoint, mode: RouteMode = 'stairs') =>
     findRoute(graph, from, to, mode);
   return { graph, names, route };
@@ -174,17 +174,73 @@ describe('describeRoute', () => {
   });
 });
 
+describe('現在地に近い入口からの経路(here)', () => {
+  const here = (node: string): Endpoint => ({ kind: 'here', node });
+
+  it('入口ノードを出発点にして、屋外から別の建物へ', () => {
+    const { graph, names, route } = setup();
+    const result = route(here('5-1-en'), room('8101'));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.path.nodes[0]).toBe('5-1-en');
+    const directions = describeRoute(graph, result.path, here('5-1-en'), room('8101'), names);
+    // 建物の中から出るのではなく、入口の前から歩き始める
+    expect(directions.steps[0].text).toMatch(/^5号館 南口の前から、8号館 北口へ/);
+    expect(directions.summary).toMatch(/^5号館 南口 → 屋外 → 8号館 北口/);
+  });
+
+  it('入口から同じ建物の部屋へは、入口から入る', () => {
+    const { graph, names, route } = setup();
+    const result = route(here('5-1-en'), room('5101'));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const directions = describeRoute(graph, result.path, here('5-1-en'), room('5101'), names);
+    expect(directions.steps[0].text).toMatch(/^南口から入り、5101 に着く/);
+  });
+
+  it('入れ替えて目的地にしても、要約の最後に入口を出す', () => {
+    const { graph, names, route } = setup();
+    const result = route(room('5101'), here('5-1-en'));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const directions = describeRoute(graph, result.path, room('5101'), here('5-1-en'), names);
+    expect(directions.summary).toBe('5号館1階 5101 → 5号館 南口');
+    expect(directions.steps.at(-1)?.text).toMatch(/南口に着く/);
+  });
+
+  it('入口が目的地の建物の入口そのものなら「同じ」', () => {
+    const { route } = setup();
+    expect(route(here('8-1-en'), { kind: 'building', building: '8' })).toEqual({
+      ok: false,
+      reason: 'same',
+    });
+  });
+
+  it('入口でないノードや、ないノードは経路網にない扱い', () => {
+    const { route } = setup();
+    expect(route(here('5-3-c1'), room('8101'))).toMatchObject({ ok: false, reason: 'no-data' });
+    expect(route(here('nothing'), room('8101'))).toMatchObject({
+      ok: false,
+      reason: 'no-data',
+      which: ['from'],
+    });
+  });
+});
+
 describe('endpoint', () => {
   it('URL の文字列と相互に変換できる', () => {
     for (const e of [
       room('5301'),
       room('8-2-lecturers'),
       { kind: 'building', building: '1' },
+      { kind: 'here', node: '5-1-en' },
     ] as Endpoint[]) {
       expect(parseEndpoint(formatEndpoint(e))).toEqual(e);
     }
+    expect(formatEndpoint({ kind: 'here', node: '5-1-en' })).toBe('here:5-1-en');
     expect(parseEndpoint('')).toBeUndefined();
     expect(parseEndpoint('b:')).toBeUndefined();
+    expect(parseEndpoint('here:')).toBeUndefined();
     expect(parseEndpoint(null)).toBeUndefined();
   });
 

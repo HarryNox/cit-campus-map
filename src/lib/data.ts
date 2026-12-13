@@ -41,7 +41,7 @@ export const routeGraphData: RouteGraphData = Object.values(graphModules)[0] ?? 
   edges: [],
 };
 export const routeGraph = buildRouteGraph(routeGraphData, campus, buildingDetails.values());
-export const names = placeNames(campus, buildingDetails.values());
+export const names = placeNames(campus, buildingDetails.values(), routeGraphData);
 
 export function findBuilding(id: string): CampusBuilding | undefined {
   return campus.buildings.find((b) => b.id === id);

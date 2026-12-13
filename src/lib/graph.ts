@@ -235,14 +235,27 @@ export function shortestPath(
   return undefined;
 }
 
-/** 出発地・目的地。部屋か、建物(入口まで案内する) */
-export type Endpoint = { kind: 'room'; room: string } | { kind: 'building'; building: string };
+/**
+ * 出発地・目的地。部屋か、建物(入口まで案内する)か、現在地に最も近い入口(here。node は入口ノードの ID)
+ */
+export type Endpoint =
+  | { kind: 'room'; room: string }
+  | { kind: 'building'; building: string }
+  | { kind: 'here'; node: string };
 
 const BUILDING_PREFIX = 'b:';
+const HERE_PREFIX = 'here:';
 
-/** URL に入れる文字列にする(部屋は ID、建物は "b:ID") */
+/** URL に入れる文字列にする(部屋は ID、建物は "b:ID"、現在地に近い入口は "here:ノードID") */
 export function formatEndpoint(endpoint: Endpoint): string {
-  return endpoint.kind === 'room' ? endpoint.room : BUILDING_PREFIX + endpoint.building;
+  switch (endpoint.kind) {
+    case 'room':
+      return endpoint.room;
+    case 'building':
+      return BUILDING_PREFIX + endpoint.building;
+    case 'here':
+      return HERE_PREFIX + endpoint.node;
+  }
 }
 
 export function parseEndpoint(text: string | null | undefined): Endpoint | undefined {
@@ -251,6 +264,10 @@ export function parseEndpoint(text: string | null | undefined): Endpoint | undef
   if (value.startsWith(BUILDING_PREFIX)) {
     const building = value.slice(BUILDING_PREFIX.length);
     return building ? { kind: 'building', building } : undefined;
+  }
+  if (value.startsWith(HERE_PREFIX)) {
+    const node = value.slice(HERE_PREFIX.length);
+    return node ? { kind: 'here', node } : undefined;
   }
   return { kind: 'room', room: value };
 }
@@ -261,9 +278,14 @@ export function sameEndpoint(a: Endpoint, b: Endpoint): boolean {
 
 /** 端点に対応するノード */
 export function endpointNodes(graph: RouteGraph, endpoint: Endpoint): readonly string[] {
-  return endpoint.kind === 'room'
-    ? (graph.doorsByRoom.get(endpoint.room) ?? [])
-    : (graph.entrancesByBuilding.get(endpoint.building) ?? []);
+  switch (endpoint.kind) {
+    case 'room':
+      return graph.doorsByRoom.get(endpoint.room) ?? [];
+    case 'building':
+      return graph.entrancesByBuilding.get(endpoint.building) ?? [];
+    case 'here':
+      return graph.nodes.get(endpoint.node)?.kind === 'entrance' ? [endpoint.node] : [];
+  }
 }
 
 export type RouteFailure =
@@ -295,6 +317,8 @@ export function findRoute(
   if (targets.length === 0) missing.push('to');
   if (missing.length > 0) return { ok: false, reason: 'no-data', which: missing };
   const targetSet = new Set(targets);
+  // 現在地に近い入口が目的地の建物の入口だったときなど、出発点がそのまま目的点になる
+  if (sources.some((s) => targetSet.has(s))) return { ok: false, reason: 'same' };
   const path = shortestPath(graph, sources, targetSet, (e) => edgeAllowed(e, mode));
   if (path) return { ok: true, path };
   if (mode === 'elevator') {
